@@ -10,7 +10,11 @@ import {
   NOT_SIGNED_IN_ERROR,
   PROFILE_OWNERSHIP_ERROR,
 } from '../utils/permissions';
-import { loadSession } from '../utils/storage';
+import {
+  clearAuthToken,
+  loadSession,
+  saveAuthToken,
+} from '../utils/storage';
 import {
   isDorsuEmail,
   validateFullName,
@@ -19,16 +23,34 @@ import {
 } from '../utils/validators';
 
 /**
- * Auth data access for the mock API.
+ * Auth data access.
  *
- * PROTOTYPE ONLY: the mock database stores a plain-text `password` field so the
- * demo can compare credentials without a backend. A real app must hash
- * passwords (for example with bcrypt or Argon2) and never store or return them
- * in plain text. The README and architecture notes repeat this warning.
+ * Preferred path: the PHP + MySQL backend (`POST /auth/login`,
+ * `/auth/signup`, `/auth/password`). It hashes passwords, returns a signed
+ * Bearer token, and enforces ownership server-side.
+ *
+ * Fallback path: the bundled json-server demo still stores a plain-text
+ * `password` field so the offline demo can compare credentials without a
+ * backend. That fallback is prototype-only and never used when the PHP API is
+ * reachable.
  */
 
 interface UserRecord extends User {
   password: string;
+}
+
+interface AuthResponse {
+  user: User;
+  token: string;
+  expiresIn?: number;
+}
+
+function isNotFound(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404;
+}
+
+function isNetworkError(error: unknown): boolean {
+  return error instanceof ApiError && error.status === undefined;
 }
 
 export interface SignUpInput {
@@ -77,8 +99,30 @@ async function findUserRecords(email: string): Promise<UserRecord[]> {
   }
 }
 
-export async function loginWithEmail(email: string, password: string): Promise<User> {
-  const matches = await findUserRecords(normalizeEmail(email));
+export async function loginWithEmail(
+  email: string,
+  password: string,
+  remember = false,
+): Promise<User> {
+  const normalized = normalizeEmail(email);
+
+  // PHP API first. A 404 means this is the json-server demo, and a network
+  // error means no server is reachable, so both fall through to the offline
+  // path below. A real 401/422 must not be hidden by the fallback.
+  try {
+    const response = await apiClient.post<AuthResponse>('/auth/login', {
+      email: normalized,
+      password,
+      remember,
+    });
+    await saveAuthToken(response.token);
+    return response.user;
+  } catch (error) {
+    if (!isNotFound(error) && !isNetworkError(error)) throw error;
+  }
+
+  await clearAuthToken();
+  const matches = await findUserRecords(normalized);
   const user = matches[0];
 
   if (!user || user.password !== password) {
@@ -101,6 +145,23 @@ export async function signUpWithEmail(input: SignUpInput): Promise<User> {
     throw new ApiError(passwordError, 400);
   }
 
+  // PHP API first. A 404 means json-server is serving the request instead.
+  try {
+    const response = await apiClient.post<AuthResponse>('/auth/signup', {
+      name: input.name.trim(),
+      email,
+      password: input.password,
+      course: input.course,
+      yearLevel: input.yearLevel,
+      studentId: input.studentId.trim(),
+    });
+    await saveAuthToken(response.token);
+    return response.user;
+  } catch (error) {
+    if (!isNotFound(error)) throw error;
+  }
+
+  await clearAuthToken();
   const existing = await apiClient.get<UserRecord[]>(
     `/users?email=${encodeURIComponent(email)}`,
   );
@@ -172,8 +233,8 @@ export async function updateProfile(
 /**
  * Change the signed-in student's password.
  *
- * Prototype only: the mock API compares and stores plain text. A real backend
- * must verify a hash and store only a new hash.
+ * The PHP backend verifies the current password and stores a fresh hash. The
+ * json-server fallback still compares/stores plain text for the offline demo.
  */
 export async function changePassword(
   userId: number,
@@ -185,19 +246,47 @@ export async function changePassword(
     throw new ApiError(PROFILE_OWNERSHIP_ERROR, 403);
   }
 
-  const record = await apiClient.get<UserRecord>(`/users/${userId}`);
-
-  if (record.password !== input.currentPassword) {
-    throw new ApiError('Current password is incorrect.', 400);
-  }
-
   const newPasswordError = validateNewPassword(
     input.newPassword,
     input.currentPassword,
   );
   if (newPasswordError) throw new ApiError(newPasswordError, 400);
 
+  // The PHP backend verifies the current password and stores a fresh hash.
+  try {
+    await apiClient.post<void>('/auth/password', {
+      currentPassword: input.currentPassword,
+      newPassword: input.newPassword,
+    });
+    return;
+  } catch (error) {
+    if (!isNotFound(error)) throw error;
+  }
+
+  // json-server fallback: prototype-only plain-text comparison.
+  const record = await apiClient.get<UserRecord>(`/users/${userId}`);
+
+  if (record.password !== input.currentPassword) {
+    throw new ApiError('Current password is incorrect.', 400);
+  }
+
   await apiClient.patch<UserRecord>(`/users/${userId}`, {
     password: input.newPassword,
   });
+}
+
+/**
+ * Clear the PHP session/remember-me cookie and forget the local Bearer token.
+ * json-server has no logout route, so a 404 is expected in the offline demo.
+ */
+export async function logoutFromApi(): Promise<void> {
+  try {
+    await apiClient.post<void>('/auth/logout', {});
+  } catch (error) {
+    if (!isNotFound(error)) {
+      console.warn('UniSell: the API logout call failed.', error);
+    }
+  } finally {
+    await clearAuthToken();
+  }
 }

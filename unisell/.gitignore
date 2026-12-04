@@ -33,6 +33,15 @@ yarn-error.*
 # local env files
 .env
 .env*.local
+backend/.env
+
+# PHP backend runtime state
+backend/storage/logs/*
+!backend/storage/logs/.gitkeep
+backend/storage/rate/*
+!backend/storage/rate/.gitkeep
+backend/storage/mementos/*
+!backend/storage/mementos/.gitkeep
 
 # raw phone photos are resized into server/public/images before committing
 raw-photos/

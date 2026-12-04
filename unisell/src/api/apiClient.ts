@@ -1,5 +1,6 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
+import { loadAuthToken } from '../utils/storage';
 
 /**
  * Base URL for the mock REST API (json-server).
@@ -125,6 +126,12 @@ const resolution = resolveBaseUrl();
 export const API_BASE_URL = resolution.url;
 export const API_BASE_URL_SOURCE = resolution.source;
 
+/**
+ * Optional API key for the PHP backend. Leave unset when using json-server so
+ * the offline demo keeps working without an extra CORS preflight.
+ */
+const API_KEY = process.env.EXPO_PUBLIC_API_KEY?.trim();
+
 if (__DEV__) {
   console.info(
     `[UniSell API] Base URL: ${API_BASE_URL} (source: ${API_BASE_URL_SOURCE}); ` +
@@ -156,8 +163,11 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     // GET/DELETE requests have no body, so they do not need a Content-Type.
     // Omitting it keeps them "simple" CORS requests and avoids a preflight
     // round-trip on the demo's json-server. Writes still send JSON.
+    const authToken = await loadAuthToken();
     const headers: Record<string, string> = {
       Accept: 'application/json',
+      ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+      ...(API_KEY ? { 'X-API-Key': API_KEY } : {}),
       ...(init.body !== undefined
         ? { 'Content-Type': 'application/json' }
         : {}),
@@ -173,7 +183,18 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     });
 
     if (!response.ok) {
-      throw new ApiError(`Request failed with status ${response.status}.`, response.status);
+      // The PHP API returns { "error": "..." }; json-server returns text.
+      // Prefer the server message so login/profile errors are actionable.
+      let message = `Request failed with status ${response.status}.`;
+      try {
+        const body = (await response.json()) as { error?: unknown };
+        if (typeof body.error === 'string' && body.error.trim()) {
+          message = body.error;
+        }
+      } catch {
+        // Non-JSON error body: keep the generic status message.
+      }
+      throw new ApiError(message, response.status);
     }
 
     // DELETE requests may not return a body; guard before parsing.

@@ -10,6 +10,7 @@ import {
 import {
   changePassword as changePasswordRequest,
   loginWithEmail,
+  logoutFromApi,
   signUpWithEmail,
   updateProfile as updateProfileRequest,
   type SignUpInput,
@@ -21,7 +22,13 @@ import type {
   User,
 } from '../types';
 import { NOT_SIGNED_IN_ERROR } from '../utils/permissions';
-import { clearSession, loadSession, saveSession } from '../utils/storage';
+import {
+  clearAuthToken,
+  clearSession,
+  loadAuthToken,
+  loadSession,
+  saveSession,
+} from '../utils/storage';
 
 /**
  * AuthContext owns the signed-in student and the restored session.
@@ -96,7 +103,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let isMounted = true;
 
     (async () => {
-      const user = await loadSession();
+      const [user, token] = await Promise.all([loadSession(), loadAuthToken()]);
+
+      // A token without a remembered session belongs to a previous app run
+      // where the student did not choose "remember me". Drop it.
+      if (!user && token) {
+        await clearAuthToken();
+      }
+
       if (isMounted) {
         dispatch({ type: 'RESTORE_SESSION', user });
       }
@@ -110,7 +124,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback(async (email: string, password: string, remember = false) => {
     dispatch({ type: 'CLEAR_ERROR' });
     try {
-      const user = await loginWithEmail(email, password);
+      const user = await loginWithEmail(email, password, remember);
       if (remember) {
         await saveSession(user);
       } else {
@@ -140,6 +154,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    await logoutFromApi();
     await clearSession();
     dispatch({ type: 'SIGN_OUT' });
   }, []);

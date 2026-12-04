@@ -41,6 +41,7 @@
     "web": "expo start --web",
     "api": "json-server --watch server/db.json --port 3001 --host 0.0.0.0 --static server/public",
     "db:reset": "node -e \"require('fs').copyFileSync('server/db.seed.json','server/db.json'); console.log('Restored server/db.json from server/db.seed.json.')\"",
+    "db:seed:sql": "node scripts/build-db-seed.js",
     "photos": "node scripts/prepare-images.js",
     "seed-images": "node scripts/build-seed-images.js",
     "splash-icon": "node scripts/build-splash-icon.js",

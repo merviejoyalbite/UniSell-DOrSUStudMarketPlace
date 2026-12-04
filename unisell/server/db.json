@@ -801,12 +801,12 @@
       "buyerCourse": "BSIT",
       "buyerYearLevel": "3rd Year",
       "listingTitle": "TI-84 Plus CE Graphing Calculator",
-      "status": "pending",
+      "status": "cancelled",
       "meetupSpot": "IT Building Lobby",
       "meetupAt": "2026-11-26T06:00:00.000Z",
       "note": "",
       "createdAt": "2026-11-24T02:15:18.818Z",
-      "updatedAt": "2026-11-24T02:15:18.818Z",
+      "updatedAt": "2026-12-03T16:03:42.990Z",
       "sample": false,
       "id": 20
     }
@@ -1005,7 +1005,7 @@
       "target": "listing",
       "listingId": 19,
       "reservationId": 14,
-      "read": false,
+      "read": true,
       "createdAt": "2026-11-17T16:14:43.700Z",
       "sample": false,
       "id": 17
@@ -1031,7 +1031,7 @@
       "target": "listing",
       "listingId": 19,
       "reservationId": 15,
-      "read": false,
+      "read": true,
       "createdAt": "2026-11-17T16:36:52.448Z",
       "sample": false,
       "id": 19
@@ -1139,6 +1139,19 @@
       "createdAt": "2026-11-24T02:15:18.925Z",
       "sample": false,
       "id": 27
+    },
+    {
+      "userId": 4,
+      "title": "Reserve request cancelled",
+      "detail": "Mervie Albite cancelled their TI-84 Plus CE Graphing Calculator request.",
+      "tone": "amber",
+      "target": "listing",
+      "listingId": 3,
+      "reservationId": null,
+      "read": false,
+      "createdAt": "2026-12-03T16:03:43.086Z",
+      "sample": false,
+      "id": 28
     }
   ],
   "reviews": [

@@ -5,7 +5,9 @@ Buy, sell, and give campus essentials a second life — built for the ITMSD1 Int
 
 > Current status: **Figma-alignment Phases 0–3 are implemented.** The app now matches the Figma Make reference across Welcome, auth, Home, Search, Listing Details, Post, Saved, Profile/Seller shop, Settings, Design System, Notifications, Messages/Chat, the seller dashboard and Reviews. Phase 3 added reservations, the buyer reserve flow, the seller dashboard, notifications, in-app messages and rate-and-review for completed sales, all backed by the mock REST API with session-scoped ownership checks. Earlier work still holds: responsive phone/tablet/desktop layouts, the shared `AppButton` system, persistent System/Light/Dark mode, seller ownership, the sold lifecycle and profile editing. The native launch screen now uses the branded `expo-splash-screen` mark (`assets/splash-unisell.png`), the app icon, Android adaptive icon and favicon use the same graduation-cap mark, and the in-app `LoadingScreen` still covers session restore. Typecheck passes; the preview APK, physical-phone camera, TalkBack/VoiceOver and large-font checks remain manual. The 18 seed listings use AI-generated sample illustrations with a visible “Sample image” badge; new listings can use camera or gallery seller photos stored as compressed base64 data URIs in the mock API.
 
-**Delivery:** [Demo script](docs/DEMO_SCRIPT.md) · [Build & preview APK](docs/BUILD_AND_RELEASE.md) · [Submission checklist](docs/SUBMISSION_CHECKLIST.md) · [Manual testing checklist](docs/TESTING.md) · [Accessibility notes](docs/ACCESSIBILITY.md) · [Photo shot list](docs/PHOTO_SHOT_LIST.md)
+A **PHP 8 + MySQL backend** now lives in `backend/`: it mirrors the app's camelCase REST shape, enforces API-key/Bearer-token security, and demonstrates the Week 4–17 patterns (Bridge, Observer, and supporting Adapter/Composite/Decorator/Proxy/Strategy/Chain/State/Memento/Visitor). The json-server demo remains the offline fallback. See [Syllabus coverage](docs/SYLLABUS_COVERAGE.md) and [backend/README.md](backend/README.md).
+
+**Delivery:** [Demo script](docs/DEMO_SCRIPT.md) · [Build & preview APK](docs/BUILD_AND_RELEASE.md) · [Submission checklist](docs/SUBMISSION_CHECKLIST.md) · [Manual testing checklist](docs/TESTING.md) · [Accessibility notes](docs/ACCESSIBILITY.md) · [Photo shot list](docs/PHOTO_SHOT_LIST.md) · [Syllabus coverage, Weeks 4–17](docs/SYLLABUS_COVERAGE.md)
 
 ---
 
@@ -129,7 +131,8 @@ Every data-driven screen ships with **loading, empty, offline and error** states
 | UI | React Native + Expo (managed, TypeScript) | One codebase for Android/iOS, fast QR testing in Expo Go. |
 | Navigation | React Navigation (native stack + bottom tabs) | Standard, typed, easy for the panel to follow. |
 | State | React Context + `useReducer` | Built into React, no extra dependency, clear data flow for the oral defense. |
-| API | json-server (`server/db.json`) behind a single API service | Real HTTP verbs and URLs without building a backend. |
+| API | PHP 8 + MySQL backend (`backend/`) with json-server as the offline fallback | Real HTTP verbs, API key, Bearer auth, ownership checks and design-pattern examples; the app still works offline against `server/db.json`. |
+| Database design | MySQL 8 (`database.sql`, `database.seed.sql`) | 10 tables with FKs, checks, indexes and 4 views. The PHP backend uses it live; the one-file package is `unisell-full-database.sql`. |
 | Offline fallback | Bundled JSON in `src/data/` | The demo keeps working if the mock server is down. |
 | Persistence | `@react-native-async-storage/async-storage` | Stores the session, favorites and the saved theme mode on the device. |
 | Fonts | Poppins via `@expo-google-fonts/poppins` | Matches the Figma typography. |
@@ -176,7 +179,7 @@ Every data-driven screen ships with **loading, empty, offline and error** states
 └─────────────────────────┘
 ```
 
-A line-by-line explanation through the latest phase is in [`docs/CODE_WALKTHROUGH.md`](docs/CODE_WALKTHROUGH.md). Layer responsibilities and design decisions are in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). The accessibility pass and its remaining manual checks are in [`docs/ACCESSIBILITY.md`](docs/ACCESSIBILITY.md).
+A line-by-line explanation through the latest phase is in [`docs/CODE_WALKTHROUGH.md`](docs/CODE_WALKTHROUGH.md). Layer responsibilities and design decisions are in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md). The MySQL schema, ER overview and import steps are in [`docs/DATABASE.md`](docs/DATABASE.md). The accessibility pass and its remaining manual checks are in [`docs/ACCESSIBILITY.md`](docs/ACCESSIBILITY.md).
 
 **Ownership and profile updates:** `canManageListing(user, listing)` is the single UI rule. Every PATCH/DELETE in `listingsApi` reloads the server copy and compares `listing.sellerId` with the persisted session id before writing. `reservationsApi`, `notificationsApi`, `messagesApi` and `reviewsApi` repeat the same pattern for their own resources (buyer/seller/recipient/reviewer only). Profile updates use the session id, then refresh the denormalized seller name/course/year on all of that user's listings. This is demo enforcement only: json-server has no auth, so a real backend must repeat the rules with row-level security.
 
@@ -198,7 +201,25 @@ cd unisell
 npm install
 ```
 
-### 1. Start the mock API
+### 1. Start an API (choose one)
+
+#### Option A — PHP + MySQL (full backend)
+
+Import `database.sql` then `database.seed.sql` (or the one-file
+`unisell-full-database.sql`), copy `backend/.env.example` to `backend/.env`,
+set `DB_PORT`/`DB_PASS`/`APP_SECRET`, then run:
+
+```powershell
+& "C:\xampp\php\php.exe" -S 0.0.0.0:3001 -t backend/public backend/public/index.php
+```
+
+Open <http://localhost:3001/health>, <http://localhost:3001/docs>, and
+<http://localhost:3001/admin.php>. For the app, set
+`EXPO_PUBLIC_API_KEY=unisell-demo-key` in `.env` (and the LAN IP in
+`EXPO_PUBLIC_API_URL` for a physical phone). The full setup is in
+[backend/README.md](backend/README.md).
+
+#### Option B — json-server (offline demo)
 
 ```bash
 npm run api
@@ -214,6 +235,10 @@ This serves `http://localhost:3001` with:
 - `GET /chats`, `POST /chats`, `PATCH /chats/:id`
 - `GET /chatMessages?chatId=...`, `POST /chatMessages`, `PATCH /chatMessages/:id`
 - `GET /reviews?revieweeId=...`, `GET /reviews?reviewerId=...`, `POST /reviews`
+
+The PHP backend exposes the same routes at both `/listings` and `/api/listings`,
+plus `/auth/login`, `/auth/signup`, `/auth/password`, `/reports/listings`, and
+the `/admin.php` server-rendered page.
 
 ### 2. Start the app
 
@@ -286,7 +311,11 @@ the `[UniSell API]` error line, which includes the exact URL and status.
 | Ana Dela Cruz | `ana.delacruz@dorsu.edu.ph` | `unisell123` |
 | Carlo Mendoza | `carlo.mendoza@dorsu.edu.ph` | `unisell123` |
 
-> Passwords are stored in plain text in `server/db.json` **for the mock demo only**. A production app would hash them on a real server; the README and oral defense should say this explicitly.
+> In the json-server fallback, passwords are stored in plain text in
+> `server/db.json` **for the offline demo only**. The PHP backend stores new
+> passwords with `password_hash(..., PASSWORD_DEFAULT)`; the SQL seed uses
+> SHA-256 hashes of `unisell123` so the demo accounts import quickly. A
+> production app should use bcrypt/Argon2 everywhere.
 
 ### Try the authentication flow
 
@@ -640,8 +669,24 @@ unisell/
   README.md
   AI_DISCLOSURE_LOG.md
   PITCH_DECK_OUTLINE.md
+  database.sql             # MySQL 8 schema (10 tables, 4 views)
+  database.seed.sql        # demo rows generated from server/db.seed.json
+  unisell-full-database.sql # schema + seed in one import file
+  unisell-mysql-database.zip # import package for MySQL Workbench
+  backend/                 # PHP 8 + MySQL API, admin page, tests, OpenAPI
+    bootstrap.php
+    public/                # index.php front controller + admin.php
+    src/
+      Controllers/         # auth, listings, reservations, chats, ...
+      Repositories/        # PDO prepared statements
+      Patterns/            # Bridge, Observer, Strategy, State, Memento, ...
+      Core/                # router, request/response, token, CSRF, ...
+    tests/smoke.ps1        # 20-check end-to-end API smoke test
+    postman/               # importable Postman collection
+    openapi.yaml           # GET /docs
   docs/
     ACCESSIBILITY.md
+    SYLLABUS_COVERAGE.md   # Week 4-17 evidence map
     ARCHITECTURE.md
     BUILD_AND_RELEASE.md
     CODE_WALKTHROUGH.md

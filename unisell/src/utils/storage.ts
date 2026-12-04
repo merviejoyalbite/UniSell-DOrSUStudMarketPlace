@@ -9,8 +9,16 @@ import type { User } from '../types';
  */
 
 const SESSION_KEY = 'unisell.session';
+const AUTH_TOKEN_KEY = 'unisell.authToken';
 const FAVORITES_KEY = 'unisell.favorites';
 const THEME_KEY = 'unisell.themeMode';
+
+/**
+ * In-memory copy of the API token. `undefined` means "not read from storage
+ * yet"; `null` means "read and there is no token". Keeping this cache means
+ * apiClient does not hit AsyncStorage on every request.
+ */
+let cachedAuthToken: string | null | undefined;
 
 /** User preference for the colour scheme. `system` follows the device. */
 export type ThemeMode = 'system' | 'light' | 'dark';
@@ -45,6 +53,45 @@ export async function clearSession(): Promise<void> {
     await AsyncStorage.removeItem(SESSION_KEY);
   } catch (error) {
     console.warn('UniSell: could not clear the session.', error);
+  }
+}
+
+/**
+ * Bearer token returned by the PHP API's /auth/login and /auth/signup.
+ *
+ * json-server does not use tokens, so this stays `null` in the offline demo.
+ * The token is separate from the safe user session: signing in without
+ * "remember me" can keep the token for the current app run while deliberately
+ * not restoring the user on the next launch.
+ */
+export async function saveAuthToken(token: string): Promise<void> {
+  cachedAuthToken = token;
+  try {
+    await AsyncStorage.setItem(AUTH_TOKEN_KEY, token);
+  } catch (error) {
+    console.warn('UniSell: could not save the API token.', error);
+  }
+}
+
+export async function loadAuthToken(): Promise<string | null> {
+  if (cachedAuthToken !== undefined) return cachedAuthToken;
+
+  try {
+    const raw = await AsyncStorage.getItem(AUTH_TOKEN_KEY);
+    cachedAuthToken = raw && raw.trim() ? raw : null;
+  } catch {
+    cachedAuthToken = null;
+  }
+
+  return cachedAuthToken;
+}
+
+export async function clearAuthToken(): Promise<void> {
+  cachedAuthToken = null;
+  try {
+    await AsyncStorage.removeItem(AUTH_TOKEN_KEY);
+  } catch (error) {
+    console.warn('UniSell: could not clear the API token.', error);
   }
 }
 
