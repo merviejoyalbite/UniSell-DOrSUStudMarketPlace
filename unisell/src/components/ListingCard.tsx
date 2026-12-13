@@ -303,11 +303,15 @@ const useStyles = createThemedStyles((colors, shadows) => ({
     borderWidth: 1,
     borderColor: colors.cardBorder,
     height: 460,
+    overflow: 'hidden',
     ...shadows.card,
   },
   cardPress: {
+    width: '100%',
+    height: '100%',
     borderRadius: radii.lg,
     overflow: 'hidden',
+    flexDirection: 'column',
   },
   cardHovered: {
     transform: [{ translateY: -2 }],
@@ -317,13 +321,15 @@ const useStyles = createThemedStyles((colors, shadows) => ({
   },
   imageWrap: {
     position: 'relative',
+    width: '100%',
+    height: 220,
     borderTopLeftRadius: radii.lg,
     borderTopRightRadius: radii.lg,
     overflow: 'hidden',
   },
   image: {
     width: '100%',
-    aspectRatio: 1,
+    height: '100%',
   },
   conditionChip: {
     position: 'absolute',
@@ -375,6 +381,7 @@ const useStyles = createThemedStyles((colors, shadows) => ({
   },
   body: {
     padding: spacing.md,
+    flex: 1,
   },
   price: {
     fontFamily: fonts.bold,
