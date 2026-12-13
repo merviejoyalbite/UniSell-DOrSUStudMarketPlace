@@ -278,7 +278,7 @@ export function HomeScreen({ navigation }: MainTabScreenProps<'Home'>) {
             onToggleFavorite={() => toggleFavorite(item.id)}
             style={[
               styles.card,
-              { maxWidth: columns > 1 ? '50%' : '100%', marginBottom: gridGap },
+              { width: columns > 1 ? '50%' : '100%', marginBottom: gridGap },
             ]}
           />
         )}

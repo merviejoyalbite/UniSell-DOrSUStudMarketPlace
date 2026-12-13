@@ -21,10 +21,9 @@ import { loadThemeMode, saveThemeMode, type ThemeMode } from '../utils/storage';
 /**
  * Theme provider.
  *
- * Three modes are supported:
- *   system -> follow the OS / browser preference (default)
- *   light  -> always the light palette
- *   dark   -> always the dark palette
+ * Two modes are supported:
+ *   light -> always the light palette
+ *   dark  -> always the dark palette
  *
  * The stored preference is read before the app tree is allowed to render, so
  * a dark-mode user never sees a flash of the light palette on startup.
@@ -74,7 +73,7 @@ function buildShadows(colors: ThemeColors, isDark: boolean): AppShadows {
 }
 
 interface ThemeContextValue {
-  /** The stored preference (system / light / dark). */
+  /** The stored preference (light / dark). */
   mode: ThemeMode;
   /** The palette actually in use after resolving "system". */
   scheme: ResolvedScheme;
@@ -116,8 +115,7 @@ function applyWebTheme(colors: ThemeColors, scheme: ResolvedScheme) {
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const systemScheme = useColorScheme();
-  const [mode, setModeState] = useState<ThemeMode>('system');
+  const [mode, setModeState] = useState<ThemeMode>('light');
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -132,8 +130,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const scheme: ResolvedScheme =
-    mode === 'system' ? (systemScheme === 'dark' ? 'dark' : 'light') : mode;
+  const scheme: ResolvedScheme = mode;
   const isDark = scheme === 'dark';
   const colors = isDark ? darkColors : lightColors;
   const gradients = isDark ? darkGradients : lightGradients;

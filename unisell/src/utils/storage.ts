@@ -20,10 +20,10 @@ const THEME_KEY = 'unisell.themeMode';
  */
 let cachedAuthToken: string | null | undefined;
 
-/** User preference for the colour scheme. `system` follows the device. */
-export type ThemeMode = 'system' | 'light' | 'dark';
+/** User preference for the colour scheme. `light` or `dark` only. */
+export type ThemeMode = 'light' | 'dark';
 
-const THEME_MODES: readonly ThemeMode[] = ['system', 'light', 'dark'];
+const THEME_MODES: readonly ThemeMode[] = ['light', 'dark'];
 
 export async function saveSession(user: User): Promise<void> {
   try {
@@ -130,8 +130,8 @@ export async function saveFavorites(favorites: number[]): Promise<void> {
  * Theme preference.
  *
  * Returns `null` when nothing has been stored yet (or the stored value is not
- * one of the three supported modes), which lets the provider fall back to
- * "system" without treating a corrupt value as a real preference.
+ * one of the supported modes), which lets the provider fall back to "light"
+ * without treating a corrupt value as a real preference.
  */
 export async function loadThemeMode(): Promise<ThemeMode | null> {
   try {

@@ -30,7 +30,6 @@ const OPTIONS: {
   label: string;
   icon: keyof typeof Ionicons.glyphMap;
 }[] = [
-  { mode: 'system', label: 'System', icon: 'phone-portrait-outline' },
   { mode: 'light', label: 'Light', icon: 'sunny-outline' },
   { mode: 'dark', label: 'Dark', icon: 'moon-outline' },
 ];
@@ -41,7 +40,7 @@ interface ThemeSwitchProps {
 }
 
 /**
- * Segmented System / Light / Dark control.
+ * Segmented Light / Dark control.
  *
  * Shown on the Profile screen and in the desktop sidebar. The choice is saved
  * immediately by the theme provider, so it survives a reload.

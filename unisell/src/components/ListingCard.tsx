@@ -292,8 +292,9 @@ export function ListingCard({
 
 const useStyles = createThemedStyles((colors, shadows) => ({
   card: {
-    // The responsive grid passes an explicit width. `flex: 1` would set
-    // flex-basis to 0 and collapse the card on web, so grow/shrink stay off.
+    // All item boxes render at the same size so the grid stays aligned.
+    // The grid passes an explicit width; height is fixed so every card
+    // matches regardless of content length.
     flexGrow: 0,
     flexShrink: 0,
     position: 'relative',
@@ -301,6 +302,7 @@ const useStyles = createThemedStyles((colors, shadows) => ({
     borderRadius: radii.lg,
     borderWidth: 1,
     borderColor: colors.cardBorder,
+    height: 460,
     ...shadows.card,
   },
   cardPress: {
