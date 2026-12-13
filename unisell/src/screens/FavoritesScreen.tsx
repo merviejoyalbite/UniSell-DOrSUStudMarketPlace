@@ -201,7 +201,7 @@ export function FavoritesScreen({ navigation }: MainTabScreenProps<'Favorites'>)
             onToggleFavorite={() => toggleFavorite(item.id)}
             style={[
               styles.card,
-              { width: columns > 1 ? `${100 / columns}%` : '100%', marginBottom: gridGap },
+              { flex: 1, marginBottom: gridGap },
             ]}
           />
         )}
