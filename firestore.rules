@@ -1,0 +1,199 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isDorsuEmail() {
+      return isVerified() && request.auth.token.email.lower().matches('.*@dorsu\\.edu\\.ph$');
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email.lower() == 'merviejoyalbite@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidPublicProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'course',
+          'yearLevel',
+          'isDorsuVerified',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'course',
+          'yearLevel',
+          'photoURL',
+          'isDorsuVerified',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 80
+        && data.course is string
+        && data.course.size() >= 2
+        && data.course.size() <= 24
+        && data.yearLevel is string
+        && data.yearLevel.size() >= 2
+        && data.yearLevel.size() <= 24
+        && data.isDorsuVerified is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (
+          !('photoURL' in data) ||
+          (data.photoURL is string && data.photoURL.size() <= 500)
+        );
+    }
+
+    function isValidPrivateInfo(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'email',
+          'provider',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'email',
+          'provider',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.email is string
+        && data.email.size() >= 5
+        && data.email.size() <= 254
+        && data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')
+        && data.provider is string
+        && data.provider == 'google.com'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Public Non-PII User Profiles ---
+    match /userProfiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isSignedIn() && (existing().uid == request.auth.uid || isAdmin());
+
+      allow create: if (isDorsuEmail() || isAdmin())
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidPublicProfile(incoming(), userId)
+        && incoming().isDorsuVerified == request.auth.token.email.lower().matches('.*@dorsu\\.edu\\.ph$')
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if (isDorsuEmail() || isAdmin())
+        && isValidId(userId)
+        && isValidPublicProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(userId)
+            && incoming().isDorsuVerified == request.auth.token.email.lower().matches('.*@dorsu\\.edu\\.ph$')
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName',
+              'course',
+              'yearLevel',
+              'photoURL',
+              'isDorsuVerified',
+              'updatedAt'
+            ]))
+          || isAdmin()
+        );
+
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // --- PII-Isolated Private User Info ---
+    match /users/{userId}/private/{docId} {
+      allow get: if isSignedIn()
+        && isValidId(userId)
+        && isValidId(docId)
+        && (isOwner(userId) || isAdmin());
+
+      allow list: if isSignedIn() && (existing().uid == request.auth.uid || isAdmin());
+
+      allow create: if (isDorsuEmail() || isAdmin())
+        && isValidId(userId)
+        && isValidId(docId)
+        && docId == 'info'
+        && isOwner(userId)
+        && isValidPrivateInfo(incoming(), userId)
+        && incoming().email == request.auth.token.email.lower()
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if (isDorsuEmail() || isAdmin())
+        && isValidId(userId)
+        && isValidId(docId)
+        && docId == 'info'
+        && isValidPrivateInfo(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(userId)
+            && incoming().email == request.auth.token.email.lower()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'email',
+              'provider',
+              'updatedAt'
+            ]))
+          || isAdmin()
+        );
+
+      allow delete: if isValidId(userId) && isValidId(docId) && isAdmin();
+    }
+
+    // --- Trusted Admin Registry (read own only; client writes forbidden) ---
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && request.auth.uid == adminId;
+      allow list, create, update, delete: if false;
+    }
+  }
+}

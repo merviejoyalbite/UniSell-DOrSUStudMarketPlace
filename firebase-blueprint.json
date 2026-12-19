@@ -1,0 +1,119 @@
+{
+  "entities": {
+    "UserPublicProfile": {
+      "title": "UserPublicProfile",
+      "description": "Non-PII public profile synced for authenticated UniSell users.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name shown in the marketplace.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "course": {
+          "type": "string",
+          "description": "DOrSU academic course or role label.",
+          "minLength": 2,
+          "maxLength": 24
+        },
+        "yearLevel": {
+          "type": "string",
+          "description": "Academic year level.",
+          "minLength": 2,
+          "maxLength": 24
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Optional profile avatar URL from Google Auth.",
+          "maxLength": 500
+        },
+        "isDorsuVerified": {
+          "type": "boolean",
+          "description": "True when the verified Google account belongs to @dorsu.edu.ph."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest profile update."
+        }
+      },
+      "required": ["uid", "displayName", "course", "yearLevel", "isDorsuVerified", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "PII-isolated private account information accessible only to the owner or an admin.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the parent user path.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified account email address (PII).",
+          "minLength": 5,
+          "maxLength": 254
+        },
+        "provider": {
+          "type": "string",
+          "description": "Authentication provider identifier.",
+          "enum": ["google.com"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when private record was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest update."
+        }
+      },
+      "required": ["uid", "email", "provider", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted server-managed admin marker document.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether admin privileges are enabled."
+        }
+      },
+      "required": ["enabled"]
+    }
+  },
+  "firestore": {
+    "/userProfiles/{userId}": {
+      "schema": { "$ref": "UserPublicProfile" },
+      "description": "Public non-PII profile documents for signed-in users."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "UserPrivateInfo" },
+      "description": "PII-isolated private account info (email, provider) owned by userId."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "AdminRecord" },
+      "description": "Read-only trusted admin registry."
+    }
+  }
+}

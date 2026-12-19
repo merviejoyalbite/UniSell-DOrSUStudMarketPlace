@@ -1,0 +1,218 @@
+export const CATEGORIES = [
+  'Textbooks',
+  'Uniforms',
+  'Gadgets',
+  'Dorm Items',
+  'Food',
+  'Others',
+] as const;
+
+export type Category = (typeof CATEGORIES)[number];
+
+export const CONDITIONS = ['New', 'Used'] as const;
+export type Condition = (typeof CONDITIONS)[number];
+
+export const MEETUP_SPOTS = [
+  'Admin Building',
+  'College of Business',
+  'Dormitory Gate',
+  'Gymnasium',
+  'IT Building Lobby',
+  'Main Gate',
+  'Main Library Lobby',
+  'Nursing Building',
+  'PE Building Entrance',
+  'Science Building',
+  'Student Center',
+] as const;
+export type MeetupSpot = (typeof MEETUP_SPOTS)[number];
+
+export const COURSES = ['BSIT', 'BSCS', 'BSED', 'BSBA', 'BSN', 'BSA'] as const;
+export const YEAR_LEVELS = [
+  '1st Year',
+  '2nd Year',
+  '3rd Year',
+  '4th Year',
+  '5th Year',
+] as const;
+
+export const LISTING_STATUSES = ['available', 'reserved', 'sold'] as const;
+export type ListingStatus = (typeof LISTING_STATUSES)[number];
+
+export type ImageSource = 'camera' | 'gallery';
+
+export interface User {
+  id: number;
+  name: string;
+  email: string;
+  course: string;
+  yearLevel: string;
+  studentId?: string;
+  role?: 'student' | 'admin';
+  /**
+   * Optional profile photo as a compressed `data:image/jpeg;base64,...` URI.
+   * `null`/missing means the initials avatar is shown.
+   */
+  photo?: string | null;
+}
+
+export interface StoredUser extends User {
+  password: string;
+}
+
+export interface Listing {
+  id: number;
+  title: string;
+  description: string;
+  price: number;
+  category: Category;
+  condition: Condition;
+  status: ListingStatus;
+  approvalStatus?: 'pending' | 'approved' | 'declined';
+  declineReason?: string;
+  reviewedAt?: string;
+  reviewedBy?: string;
+  image: string | null;
+  images?: string[];
+  imageSources?: ImageSource[];
+  imageType?: 'sample' | 'camera' | null;
+  sellerId: number;
+  sellerName: string;
+  sellerCourse: string;
+  sellerYearLevel: string;
+  meetupSpot: string;
+  createdAt: string;
+  soldAt?: string | null;
+  updatedAt?: string;
+}
+
+export const RESERVATION_STATUSES = [
+  'pending',
+  'accepted',
+  'declined',
+  'cancelled',
+  'completed',
+] as const;
+export type ReservationStatus = (typeof RESERVATION_STATUSES)[number];
+
+export interface Reservation {
+  id: number;
+  listingId: number;
+  buyerId: number;
+  sellerId: number;
+  buyerName: string;
+  buyerCourse: string;
+  buyerYearLevel: string;
+  listingTitle: string;
+  status: ReservationStatus;
+  meetupSpot: string;
+  meetupAt: string;
+  note?: string;
+  createdAt: string;
+  updatedAt: string;
+  sample?: boolean;
+}
+
+export type NotificationTone = 'teal' | 'green' | 'amber' | 'blue';
+export type NotificationTarget = 'listing' | 'dashboard' | 'shop' | 'review' | 'admin' | 'none';
+
+export interface AppNotification {
+  id: number;
+  userId: number;
+  title: string;
+  detail: string;
+  tone: NotificationTone;
+  target: NotificationTarget;
+  listingId?: number | null;
+  reservationId?: number | null;
+  createdAt: string;
+  read: boolean;
+  sample?: boolean;
+}
+
+export interface Chat {
+  id: number;
+  listingId: number;
+  buyerId: number;
+  sellerId: number;
+  buyerName: string;
+  sellerName: string;
+  listingTitle: string;
+  listingPrice: number;
+  listingImage: string | null;
+  listingCategory: Category;
+  listingStatus: ListingStatus;
+  createdAt: string;
+  updatedAt: string;
+  sample?: boolean;
+}
+
+export interface ChatMessage {
+  id: number;
+  chatId: number;
+  senderId: number;
+  body: string;
+  createdAt: string;
+  read: boolean;
+  sample?: boolean;
+}
+
+export interface ChatThread extends Chat {
+  lastMessage: string;
+  lastMessageAt: string;
+  unreadCount: number;
+}
+
+export const REVIEW_TAGS = [
+  'On time',
+  'As described',
+  'Friendly',
+  'Fair price',
+] as const;
+export type ReviewTag = (typeof REVIEW_TAGS)[number];
+
+export interface Review {
+  id: number;
+  listingId: number;
+  reservationId: number;
+  reviewerId: number;
+  reviewerName: string;
+  revieweeId: number;
+  revieweeName: string;
+  rating: number;
+  tags: ReviewTag[];
+  comment: string;
+  createdAt: string;
+  sample?: boolean;
+}
+
+export type ThemeMode = 'system' | 'light' | 'dark';
+
+export interface SeedDatabase {
+  users: StoredUser[];
+  categories: { id: number; name: Category; icon: string }[];
+  listings: Listing[];
+  reservations: Reservation[];
+  notifications: AppNotification[];
+  reviews: Review[];
+  chats: Chat[];
+  chatMessages: ChatMessage[];
+}
+
+export type RouteName =
+  | 'welcome'
+  | 'login'
+  | 'signup'
+  | 'home'
+  | 'search'
+  | 'details'
+  | 'post'
+  | 'favorites'
+  | 'messages'
+  | 'chat'
+  | 'notifications'
+  | 'dashboard'
+  | 'admin'
+  | 'profile'
+  | 'edit-profile'
+  | 'settings';
