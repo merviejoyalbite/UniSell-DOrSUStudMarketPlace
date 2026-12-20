@@ -9,7 +9,7 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: [
         'favicon.png',
-        'icon.svg',
+        'icon.png',
         'apple-touch-icon.png',
         'pwa-192x192.png',
         'pwa-512x512.png',
@@ -21,8 +21,8 @@ export default defineConfig({
         short_name: 'UniSell',
         description:
           'Verified DOrSU student marketplace for buying, selling, and reusing campus essentials.',
-        theme_color: '#1F7A72',
-        background_color: '#1F7A72',
+        theme_color: '#126C6A',
+        background_color: '#126C6A',
         display: 'standalone',
         orientation: 'portrait-primary',
         start_url: '/',

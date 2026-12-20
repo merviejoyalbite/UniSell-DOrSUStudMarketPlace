@@ -10,7 +10,7 @@ export function BrandMark({
   return (
     <button type="button" className="brand-row" onClick={onClick}>
       <span className="brand-mark">
-        <img src="/icon.png" alt="UniSell logo" />
+        <img src="/icon.png" alt="UniSell logo" referrerPolicy="no-referrer" />
       </span>
       {!compact && (
         <span>

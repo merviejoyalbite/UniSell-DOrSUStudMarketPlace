@@ -8,6 +8,14 @@ export function isDorsuEmail(email: string): boolean {
   return isValidEmail(email) && email.trim().toLowerCase().endsWith(DORSU_EMAIL_DOMAIN);
 }
 
+export function isStandaloneApp(): boolean {
+  if (typeof window === 'undefined') return false;
+  return (
+    window.matchMedia('(display-mode: standalone)').matches ||
+    (window.navigator as unknown as { standalone?: boolean }).standalone === true
+  );
+}
+
 export function validateSchoolEmail(email: string): string | null {
   if (!email.trim()) return 'Please enter your school email.';
   if (!isValidEmail(email)) return 'That does not look like a valid email address.';
@@ -15,9 +23,35 @@ export function validateSchoolEmail(email: string): string | null {
   return null;
 }
 
+export interface PasswordCheck {
+  id: string;
+  label: string;
+  met: boolean;
+}
+
+export function getPasswordChecks(password: string): PasswordCheck[] {
+  return [
+    { id: 'length', label: 'At least 8 characters', met: password.length >= 8 },
+    { id: 'upper', label: 'One uppercase letter (A–Z)', met: /[A-Z]/.test(password) },
+    { id: 'lower', label: 'One lowercase letter (a–z)', met: /[a-z]/.test(password) },
+    { id: 'number', label: 'One number (0–9)', met: /[0-9]/.test(password) },
+    {
+      id: 'special',
+      label: 'One special character (!@#$%...)',
+      met: /[^A-Za-z0-9\s]/.test(password),
+    },
+  ];
+}
+
 export function validatePassword(password: string): string | null {
   if (!password) return 'Please enter a password.';
   if (password.length < 8) return 'Password must be at least 8 characters.';
+  if (!/[A-Z]/.test(password)) return 'Include at least one uppercase letter (A–Z).';
+  if (!/[a-z]/.test(password)) return 'Include at least one lowercase letter (a–z).';
+  if (!/[0-9]/.test(password)) return 'Include at least one number (0–9).';
+  if (!/[^A-Za-z0-9\s]/.test(password)) {
+    return 'Include at least one special character (e.g. !@#$%).';
+  }
   return null;
 }
 
@@ -26,6 +60,18 @@ export function validateFullName(name: string): string | null {
   if (!trimmed) return 'Enter your full name.';
   if (trimmed.length < 2) return 'Name must be at least 2 characters.';
   if (trimmed.length > 60) return 'Keep your name under 60 characters.';
+  return null;
+}
+
+export function validateStudentId(studentId: string): string | null {
+  const trimmed = studentId.trim();
+  if (!trimmed) return 'Enter your student ID number.';
+  if (trimmed.length < 4 || trimmed.length > 20) {
+    return 'Student ID must be between 4 and 20 characters.';
+  }
+  if (!/^[A-Za-z0-9-]+$/.test(trimmed)) {
+    return 'Student ID can only contain letters, numbers, and hyphens.';
+  }
   return null;
 }
 

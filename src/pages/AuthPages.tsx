@@ -6,6 +6,9 @@ import {
   LogIn,
   Eye,
   EyeOff,
+  KeyRound,
+  Check,
+  Circle,
 } from 'lucide-react';
 import { BrandMark } from '../components/BrandMark';
 import { GoogleSignInButton } from '../components/GoogleSignInButton';
@@ -14,10 +17,59 @@ import { useStore } from '../context/StoreContext';
 import { useToast } from '../context/ToastContext';
 import { COURSES, YEAR_LEVELS } from '../types';
 import {
+  getPasswordChecks,
   validateFullName,
   validatePassword,
   validateSchoolEmail,
+  validateStudentId,
 } from '../utils/helpers';
+
+function PasswordStrengthChecklist({ password }: { password: string }) {
+  const checks = getPasswordChecks(password);
+  const score = checks.filter((c) => c.met).length;
+  const percent = (score / checks.length) * 100;
+
+  let label = 'Enter a password';
+  let color = 'var(--border-strong)';
+  if (password.length > 0) {
+    if (score <= 2) {
+      label = 'Weak';
+      color = 'var(--danger)';
+    } else if (score === 3) {
+      label = 'Fair';
+      color = 'var(--warning)';
+    } else if (score === 4) {
+      label = 'Good';
+      color = 'var(--accent-strong)';
+    } else {
+      label = 'Strong';
+      color = 'var(--success)';
+    }
+  }
+
+  return (
+    <div className="pw-strength-box" aria-live="polite">
+      <div className="pw-strength-header">
+        <span>Password strength</span>
+        <span style={{ color: password.length > 0 ? color : 'var(--text-muted)' }}>{label}</span>
+      </div>
+      <div className="pw-strength-track">
+        <div
+          className="pw-strength-fill"
+          style={{ width: `${percent}%`, backgroundColor: color }}
+        />
+      </div>
+      <ul className="pw-checklist">
+        {checks.map((rule) => (
+          <li key={rule.id} className={`pw-rule ${rule.met ? 'met' : ''}`}>
+            {rule.met ? <Check size={13} /> : <Circle size={10} />}
+            <span>{rule.label}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 export function WelcomePage({
   onLogin,
@@ -36,13 +88,9 @@ export function WelcomePage({
       <div className="welcome-inner rise-in">
         <div className="welcome-header stack">
           <BrandMark />
-          <h1 style={{ fontSize: 'clamp(32px, 5vw, 56px)', lineHeight: 1.06, fontWeight: 800, letterSpacing: '-0.03em' }}>
+          <h1 className="welcome-title">
             Buy and sell within <span className="welcome-accent-word">campus.</span>
           </h1>
-          <p style={{ fontSize: 'clamp(14px, 2vw, 16px)', color: 'var(--text-muted)', maxWidth: 460 }}>
-            Give textbooks, uniforms, calculators, and dorm essentials a second life — with
-            verified DOrSU students only.
-          </p>
         </div>
 
         <div className="dorsu-id-wrapper">
@@ -265,29 +313,175 @@ export function WelcomePage({
               </div>
             </div>
           </div>
-
-          <div className="row-between dorsu-id-caption">
-            <span className="row" style={{ gap: 5 }}>
-              <ShieldCheck size={13} color="var(--success)" /> Safe campus meet-ups
-            </span>
-            <span>DOrSU Student ID</span>
-          </div>
           </div>
         </div>
 
         <div className="welcome-actions-block stack">
           <div className="welcome-actions stack">
-            <button type="button" className="btn btn-primary btn-lg btn-full" onClick={onSignup}>
-              <UserPlus size={18} /> Create an account
-            </button>
-            <button type="button" className="btn btn-ghost btn-full" onClick={onLogin}>
-              <LogIn size={17} /> I already have an account
+            <div className="cta-peso-wrap">
+              <div className="cta-peso-stage" aria-hidden="true">
+                {/* Tiny golden peso sparkle rising in the center */}
+                <span className="cta-peso-sparkle cta-peso-sparkle-1">₱</span>
+                <span className="cta-peso-sparkle cta-peso-sparkle-2">₱</span>
+
+                {/* Student 1 — walking in from the left carrying a golden ₱ coin */}
+                <div className="peso-walker peso-walker-left">
+                  <div className="peso-walker-bob">
+                    <svg width="36" height="40" viewBox="0 0 36 40" fill="none">
+                      <ellipse cx="16" cy="37" rx="9" ry="2.2" fill="rgba(16, 48, 56, 0.22)" />
+                      {/* Legs */}
+                      <rect className="peso-leg-a" x="12" y="28" width="3.6" height="8" rx="1.8" fill="#1F3A4D" />
+                      <rect className="peso-leg-b" x="17" y="28" width="3.6" height="8" rx="1.8" fill="#162A38" />
+                      {/* Teal top */}
+                      <rect x="10.5" y="18" width="11.5" height="11" rx="4" fill="#1F7A72" />
+                      <rect x="14.6" y="18.5" width="3.2" height="5" rx="1" fill="#F4A261" />
+                      {/* Head + hair */}
+                      <circle cx="16.2" cy="13.5" r="5.5" fill="#F6C8A6" />
+                      <path d="M10.8 13 C11 8.5 14 7 17.5 7.4 C20 7.7 21.5 9.8 21.6 13 C19.8 10.6 14 10.2 10.8 13 Z" fill="#233443" />
+                      <circle cx="18.2" cy="13.6" r="0.9" fill="#1F3A4D" />
+                      {/* Arm raising golden ₱ coin */}
+                      <path d="M20.5 21 L25.5 14" stroke="#F6C8A6" strokeWidth="3.2" strokeLinecap="round" />
+                      <g className="peso-sign-bounce">
+                        <circle cx="27" cy="9.5" r="7.5" fill="#F5B041" stroke="#FFF4D6" strokeWidth="1.6" />
+                        <text
+                          x="27"
+                          y="13"
+                          textAnchor="middle"
+                          fontSize="10.5"
+                          fontWeight="800"
+                          fill="#6B3A00"
+                          fontFamily="system-ui, sans-serif"
+                        >
+                          ₱
+                        </text>
+                      </g>
+                    </svg>
+                  </div>
+                </div>
+
+                {/* Student 2 — smaller helper trailing from left with ₱ coin + tote */}
+                <div className="peso-walker peso-walker-trail">
+                  <div className="peso-walker-bob peso-bob-delay">
+                    <svg width="32" height="36" viewBox="0 0 32 36" fill="none">
+                      <ellipse cx="14" cy="33.5" rx="7.5" ry="2" fill="rgba(16, 48, 56, 0.2)" />
+                      {/* Legs */}
+                      <rect className="peso-leg-b" x="10.5" y="25.5" width="3.2" height="7" rx="1.6" fill="#2A4658" />
+                      <rect className="peso-leg-a" x="14.8" y="25.5" width="3.2" height="7" rx="1.6" fill="#1B2E3C" />
+                      {/* Warm orange hoodie */}
+                      <rect x="9" y="16.5" width="10.5" height="10" rx="3.8" fill="#E88D48" />
+                      {/* Little teal tote bag */}
+                      <rect x="5" y="20" width="5.2" height="6" rx="1.2" fill="#165F5A" />
+                      <path d="M6.2 20 C6.2 18 9 18 9 20" stroke="#165F5A" strokeWidth="1.1" fill="none" />
+                      {/* Head + cap */}
+                      <circle cx="14.3" cy="12" r="4.8" fill="#F2C09B" />
+                      <path d="M9.6 11.2 C10 7.5 13 6.6 16.2 7 C18.2 7.3 19.2 9.2 19.2 11 Z" fill="#165F5A" />
+                      <rect x="14" y="10" width="6.5" height="2" rx="1" fill="#165F5A" />
+                      {/* Raised mini ₱ sign */}
+                      <path d="M18 19 L22.5 13" stroke="#F2C09B" strokeWidth="2.8" strokeLinecap="round" />
+                      <g className="peso-sign-bounce">
+                        <circle cx="24" cy="9" r="6" fill="#F9C74F" stroke="#FFFFFF" strokeWidth="1.4" />
+                        <text
+                          x="24"
+                          y="12"
+                          textAnchor="middle"
+                          fontSize="8.8"
+                          fontWeight="800"
+                          fill="#6B3A00"
+                          fontFamily="system-ui, sans-serif"
+                        >
+                          ₱
+                        </text>
+                      </g>
+                    </svg>
+                  </div>
+                </div>
+
+                {/* Student 3 — walking in from the right carrying a ₱ placard sign */}
+                <div className="peso-walker peso-walker-right">
+                  <div className="peso-walker-bob peso-bob-alt">
+                    <svg width="38" height="40" viewBox="0 0 38 40" fill="none">
+                      <ellipse cx="22" cy="37" rx="9" ry="2.2" fill="rgba(16, 48, 56, 0.22)" />
+                      {/* Legs */}
+                      <rect className="peso-leg-a" x="17.5" y="28" width="3.6" height="8" rx="1.8" fill="#162A38" />
+                      <rect className="peso-leg-b" x="22.5" y="28" width="3.6" height="8" rx="1.8" fill="#1F3A4D" />
+                      {/* Cream shirt & teal skirt/waist */}
+                      <rect x="16" y="18" width="11.5" height="10.5" rx="4" fill="#FFFFFF" stroke="#1F7A72" strokeWidth="1.1" />
+                      <path d="M16 24.5 L27.5 24.5 L28.5 29.5 L15 29.5 Z" fill="#1F7A72" />
+                      {/* Head + hair + little grad cap */}
+                      <circle cx="21.8" cy="13.5" r="5.3" fill="#F6C8A6" />
+                      <path d="M16.5 13 C16.6 8.5 19.5 7 22.8 7.3 C25.8 7.6 27.5 10.2 27.2 14.2 C25.5 11.2 19.5 10.4 16.5 13 Z" fill="#233443" />
+                      <path d="M14.5 9.2 L21.8 6.2 L29 9.2 L21.8 11.6 Z" fill="#1F3A4D" />
+                      <circle cx="19.6" cy="13.8" r="0.9" fill="#1F3A4D" />
+                      {/* Arm holding ₱ sign pole */}
+                      <path d="M17.5 21 L12 17" stroke="#F6C8A6" strokeWidth="3.2" strokeLinecap="round" />
+                      <g className="peso-sign-bounce">
+                        <rect x="10.2" y="10" width="2.2" height="18" rx="1" fill="#8C5A2B" />
+                        <rect x="2.5" y="2.5" width="17.5" height="14.5" rx="4.5" fill="#F5B041" stroke="#FFF4D6" strokeWidth="1.5" />
+                        <text
+                          x="11.2"
+                          y="13.6"
+                          textAnchor="middle"
+                          fontSize="11.2"
+                          fontWeight="800"
+                          fill="#6B3A00"
+                          fontFamily="system-ui, sans-serif"
+                        >
+                          ₱
+                        </text>
+                      </g>
+                    </svg>
+                  </div>
+                </div>
+
+                {/* Student 4 — smaller helper trailing from the right with ₱ coin + book */}
+                <div className="peso-walker peso-walker-right-trail">
+                  <div className="peso-walker-bob peso-bob-delay">
+                    <svg width="32" height="36" viewBox="0 0 32 36" fill="none">
+                      <ellipse cx="18" cy="33.5" rx="7.5" ry="2" fill="rgba(16, 48, 56, 0.2)" />
+                      {/* Legs */}
+                      <rect className="peso-leg-b" x="14" y="25.5" width="3.2" height="7" rx="1.6" fill="#1B2E3C" />
+                      <rect className="peso-leg-a" x="18.3" y="25.5" width="3.2" height="7" rx="1.6" fill="#2A4658" />
+                      {/* Blue campus jacket */}
+                      <rect x="12.5" y="16.5" width="10.5" height="10" rx="3.8" fill="#2A6F97" />
+                      {/* Little textbook on back side */}
+                      <rect x="22" y="19.5" width="5.2" height="6.8" rx="1.2" fill="#D97A2B" stroke="#FFF4D6" strokeWidth="0.9" />
+                      {/* Head + hair */}
+                      <circle cx="17.7" cy="12" r="4.8" fill="#F2C09B" />
+                      <path d="M12.9 11.4 C13.2 7.5 16 6.4 19.2 6.8 C21.5 7.1 22.6 9.1 22.5 11.4 C20.8 9.2 15.6 9 12.9 11.4 Z" fill="#233443" />
+                      <circle cx="15.8" cy="12.2" r="0.85" fill="#1F3A4D" />
+                      {/* Raised mini ₱ coin */}
+                      <path d="M13.8 19 L9.5 13" stroke="#F2C09B" strokeWidth="2.8" strokeLinecap="round" />
+                      <g className="peso-sign-bounce">
+                        <circle cx="8" cy="9" r="6" fill="#F9C74F" stroke="#FFFFFF" strokeWidth="1.4" />
+                        <text
+                          x="8"
+                          y="12"
+                          textAnchor="middle"
+                          fontSize="8.8"
+                          fontWeight="800"
+                          fill="#6B3A00"
+                          fontFamily="system-ui, sans-serif"
+                        >
+                          ₱
+                        </text>
+                      </g>
+                    </svg>
+                  </div>
+                </div>
+              </div>
+
+              <button type="button" className="btn btn-primary btn-lg btn-full cta-peso-btn" onClick={onSignup}>
+                <UserPlus size={18} /> Create an account
+              </button>
+            </div>
+            <button type="button" className="btn btn-secondary btn-lg btn-full" onClick={onLogin}>
+              <LogIn size={18} /> I already have an account
             </button>
             <PWAInstallButton />
           </div>
           <div className="row-wrap welcome-footer-meta">
-            <p className="row" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-              <ShieldCheck size={15} color="var(--primary)" /> Verified @dorsu.edu.ph students only
+            <p className="row welcome-footer-note">
+              <ShieldCheck size={16} color="var(--primary)" /> Verified @dorsu.edu.ph students only
             </p>
             <button
               type="button"
@@ -304,21 +498,64 @@ export function WelcomePage({
 }
 
 export function LoginPage({
+  initialEmail = '',
   onBack,
   onSignup,
   onSuccess,
 }: {
+  initialEmail?: string;
   onBack: () => void;
   onSignup: () => void;
   onSuccess: (role?: 'student' | 'admin') => void;
 }) {
-  const { login, loginWithGoogle } = useStore();
+  const { login, loginWithGoogle, resetPassword } = useStore();
   const { showToast } = useToast();
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [forgotMode, setForgotMode] = useState(false);
+  const [resetStudentId, setResetStudentId] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showNewPw, setShowNewPw] = useState(false);
+  const [showConfirmPw, setShowConfirmPw] = useState(false);
+
+  const handleResetSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const emailErr = validateSchoolEmail(email);
+    if (emailErr) {
+      setError(emailErr);
+      return;
+    }
+    const idErr = validateStudentId(resetStudentId);
+    if (idErr) {
+      setError(idErr);
+      return;
+    }
+    const pwErr = validatePassword(newPassword);
+    if (pwErr) {
+      setError(pwErr);
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setError('Passwords do not match.');
+      return;
+    }
+    const res = resetPassword(email, resetStudentId, newPassword);
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+    showToast('Password updated! You can now log in.', 'success');
+    setForgotMode(false);
+    setPassword('');
+    setResetStudentId('');
+    setNewPassword('');
+    setConfirmPassword('');
+    setError(null);
+  };
 
   const handleGoogleLogin = async () => {
     setError(null);
@@ -347,7 +584,7 @@ export function LoginPage({
       setError('Please enter your password.');
       return;
     }
-    const res = login(email, password);
+    const res = login(email, password, { studentOnly: true });
     if (!res.ok) {
       setError(res.error);
       return;
@@ -356,13 +593,193 @@ export function LoginPage({
     onSuccess(res.user.role);
   };
 
+  if (forgotMode) {
+    return (
+      <div className="welcome-grid welcome-grid-auth">
+        <div className="welcome-backdrop" aria-hidden="true">
+          <img src="/assets/aistudio/image_1e3b220f.png" alt="" referrerPolicy="no-referrer" />
+        </div>
+        <div className="container-auth rise-in">
+          <div className="card-solid stack-lg auth-card">
+            <div className="row-between">
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => {
+                  setForgotMode(false);
+                  setError(null);
+                }}
+                aria-label="Back to log in"
+              >
+                <ArrowLeft size={18} />
+              </button>
+              <BrandMark compact />
+            </div>
+            <div>
+              <h1 className="auth-title">Reset password</h1>
+              <p className="auth-subtitle">
+                Enter your @dorsu.edu.ph email and Student ID number to set a new password.
+              </p>
+            </div>
+
+            <form onSubmit={handleResetSubmit} className="stack">
+              <div className="field">
+                <label className="field-label" htmlFor="reset-email">
+                  School email
+                </label>
+                <input
+                  id="reset-email"
+                  type="email"
+                  autoComplete="email"
+                  className="input"
+                  placeholder="name@dorsu.edu.ph"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    setError(null);
+                  }}
+                />
+              </div>
+
+              <div className="field">
+                <label className="field-label" htmlFor="reset-student-id">
+                  Student ID number
+                </label>
+                <input
+                  id="reset-student-id"
+                  autoComplete="off"
+                  className="input"
+                  placeholder="e.g. 2022-0417"
+                  value={resetStudentId}
+                  onChange={(e) => {
+                    setResetStudentId(e.target.value);
+                    setError(null);
+                  }}
+                />
+              </div>
+
+              <div className="field">
+                <label className="field-label" htmlFor="reset-new-pw">
+                  New password
+                </label>
+                <div style={{ position: 'relative' }}>
+                  <input
+                    id="reset-new-pw"
+                    type={showNewPw ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    className="input"
+                    style={{ paddingRight: 44 }}
+                    placeholder="At least 8 characters"
+                    value={newPassword}
+                    onChange={(e) => {
+                      setNewPassword(e.target.value);
+                      setError(null);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPw((v) => !v)}
+                    aria-label={showNewPw ? 'Hide new password' : 'Show new password'}
+                    style={{
+                      position: 'absolute',
+                      right: 10,
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      background: 'none',
+                      border: 'none',
+                      color: 'var(--text-muted)',
+                      padding: 4,
+                    }}
+                  >
+                    {showNewPw ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </button>
+                </div>
+                <PasswordStrengthChecklist password={newPassword} />
+              </div>
+
+              <div className="field">
+                <label className="field-label" htmlFor="reset-confirm-pw">
+                  Confirm new password
+                </label>
+                <div style={{ position: 'relative' }}>
+                  <input
+                    id="reset-confirm-pw"
+                    type={showConfirmPw ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    className="input"
+                    style={{ paddingRight: 44 }}
+                    placeholder="Re-enter your new password"
+                    value={confirmPassword}
+                    onChange={(e) => {
+                      setConfirmPassword(e.target.value);
+                      setError(null);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPw((v) => !v)}
+                    aria-label={showConfirmPw ? 'Hide confirm password' : 'Show confirm password'}
+                    style={{
+                      position: 'absolute',
+                      right: 10,
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      background: 'none',
+                      border: 'none',
+                      color: 'var(--text-muted)',
+                      padding: 4,
+                    }}
+                  >
+                    {showConfirmPw ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </button>
+                </div>
+                {confirmPassword.length > 0 &&
+                  (confirmPassword === newPassword ? (
+                    <span className="pw-match-ok">Passwords match</span>
+                  ) : (
+                    <span className="field-error">Passwords do not match.</span>
+                  ))}
+              </div>
+
+              {error && <p className="field-error">{error}</p>}
+
+              <button type="submit" className="btn btn-primary btn-lg btn-full">
+                <KeyRound size={18} /> Reset password
+              </button>
+            </form>
+
+            <p style={{ fontSize: 13, textAlign: 'center', color: 'var(--text-muted)' }}>
+              Remembered your password?{' '}
+              <button
+                type="button"
+                onClick={() => {
+                  setForgotMode(false);
+                  setError(null);
+                }}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  color: 'var(--primary)',
+                  fontWeight: 600,
+                  padding: 0,
+                }}
+              >
+                Back to log in
+              </button>
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="welcome-grid">
+    <div className="welcome-grid welcome-grid-auth">
       <div className="welcome-backdrop" aria-hidden="true">
         <img src="/assets/aistudio/image_1e3b220f.png" alt="" referrerPolicy="no-referrer" />
       </div>
-      <div className="container-auth rise-in" style={{ width: '100%' }}>
-        <div className="card-solid stack-lg" style={{ padding: 28 }}>
+      <div className="container-auth rise-in">
+        <div className="card-solid stack-lg auth-card">
           <div className="row-between">
             <button type="button" className="icon-btn" onClick={onBack} aria-label="Back">
               <ArrowLeft size={18} />
@@ -370,8 +787,8 @@ export function LoginPage({
             <BrandMark compact />
           </div>
           <div>
-            <h1 style={{ fontSize: 26, fontWeight: 700 }}>Welcome back</h1>
-            <p style={{ fontSize: 14, color: 'var(--text-muted)' }}>
+            <h1 className="auth-title">Welcome back</h1>
+            <p className="auth-subtitle">
               Sign in with your verified @dorsu.edu.ph account.
             </p>
           </div>
@@ -396,9 +813,28 @@ export function LoginPage({
             </div>
 
             <div className="field">
-              <label className="field-label" htmlFor="login-pw">
-                Password
-              </label>
+              <div className="row-between">
+                <label className="field-label" htmlFor="login-pw">
+                  Password
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setForgotMode(true);
+                    setError(null);
+                  }}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: 'var(--primary)',
+                    fontSize: 13,
+                    fontWeight: 600,
+                    padding: 0,
+                  }}
+                >
+                  Forgot password?
+                </button>
+              </div>
               <div style={{ position: 'relative' }}>
                 <input
                   id="login-pw"
@@ -485,61 +921,47 @@ export function SignUpPage({
 }: {
   onBack: () => void;
   onLogin: () => void;
-  onSuccess: () => void;
+  onSuccess: (registeredEmail: string) => void;
 }) {
-  const { signup, loginWithGoogle } = useStore();
+  const { signup } = useStore();
   const { showToast } = useToast();
   const [name, setName] = useState('');
+  const [studentId, setStudentId] = useState('');
   const [email, setEmail] = useState('');
   const [course, setCourse] = useState<string>(COURSES[0]);
   const [yearLevel, setYearLevel] = useState<string>(YEAR_LEVELS[0]);
   const [password, setPassword] = useState('');
-  const [googleLoading, setGoogleLoading] = useState(false);
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPw, setShowPw] = useState(false);
+  const [showConfirmPw, setShowConfirmPw] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const handleGoogleSignup = async () => {
-    setError(null);
-    const nameErr = validateFullName(name);
-    if (nameErr) {
-      setError('Enter your full name, course, and year level first before signing up with Google.');
-      document.getElementById('su-name')?.focus();
-      return;
-    }
-    setGoogleLoading(true);
-    const res = await loginWithGoogle({
-      signupProfile: { name: name.trim(), course, yearLevel },
-    });
-    setGoogleLoading(false);
-    if (!res.ok) {
-      setError(res.error);
-      return;
-    }
-    showToast(`Welcome to UniSell, ${res.user.name.split(' ')[0]}!`, 'success');
-    onSuccess();
-  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const nameErr = validateFullName(name);
     if (nameErr) return setError(nameErr);
+    const idErr = validateStudentId(studentId);
+    if (idErr) return setError(idErr);
     const emailErr = validateSchoolEmail(email);
     if (emailErr) return setError(emailErr);
     const pwErr = validatePassword(password);
     if (pwErr) return setError(pwErr);
+    if (!confirmPassword) return setError('Please confirm your password.');
+    if (password !== confirmPassword) return setError('Passwords do not match.');
 
-    const res = signup({ name, email, password, course, yearLevel });
+    const res = signup({ name, email, password, course, yearLevel, studentId });
     if (!res.ok) return setError(res.error);
-    showToast('Account created! Welcome to UniSell.', 'success');
-    onSuccess();
+    showToast('Account created! Please log in to continue.', 'success');
+    onSuccess(res.user.email);
   };
 
   return (
-    <div className="welcome-grid">
+    <div className="welcome-grid welcome-grid-auth">
       <div className="welcome-backdrop" aria-hidden="true">
         <img src="/assets/aistudio/image_1e3b220f.png" alt="" referrerPolicy="no-referrer" />
       </div>
-      <div className="container-auth rise-in" style={{ width: '100%' }}>
-        <div className="card-solid stack-lg" style={{ padding: 28 }}>
+      <div className="container-auth rise-in">
+        <div className="card-solid stack-lg auth-card">
           <div className="row-between">
             <button type="button" className="icon-btn" onClick={onBack} aria-label="Back">
               <ArrowLeft size={18} />
@@ -547,8 +969,8 @@ export function SignUpPage({
             <BrandMark compact />
           </div>
           <div>
-            <h1 style={{ fontSize: 26, fontWeight: 700 }}>Join UniSell</h1>
-            <p style={{ fontSize: 14, color: 'var(--text-muted)' }}>
+            <h1 className="auth-title">Join UniSell</h1>
+            <p className="auth-subtitle">
               Register with your official @dorsu.edu.ph school email.
             </p>
           </div>
@@ -566,6 +988,23 @@ export function SignUpPage({
                 value={name}
                 onChange={(e) => {
                   setName(e.target.value);
+                  setError(null);
+                }}
+              />
+            </div>
+
+            <div className="field">
+              <label className="field-label" htmlFor="su-student-id">
+                Student ID number
+              </label>
+              <input
+                id="su-student-id"
+                autoComplete="off"
+                className="input"
+                placeholder="e.g. 2022-0417"
+                value={studentId}
+                onChange={(e) => {
+                  setStudentId(e.target.value);
                   setError(null);
                 }}
               />
@@ -630,18 +1069,83 @@ export function SignUpPage({
               <label className="field-label" htmlFor="su-pw">
                 Password
               </label>
-              <input
-                id="su-pw"
-                type="password"
-                autoComplete="new-password"
-                className="input"
-                placeholder="At least 8 characters"
-                value={password}
-                onChange={(e) => {
-                  setPassword(e.target.value);
-                  setError(null);
-                }}
-              />
+              <div style={{ position: 'relative' }}>
+                <input
+                  id="su-pw"
+                  type={showPw ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  className="input"
+                  style={{ paddingRight: 44 }}
+                  placeholder="Create a strong password"
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    setError(null);
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPw((v) => !v)}
+                  aria-label={showPw ? 'Hide password' : 'Show password'}
+                  style={{
+                    position: 'absolute',
+                    right: 10,
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    background: 'none',
+                    border: 'none',
+                    color: 'var(--text-muted)',
+                    padding: 4,
+                  }}
+                >
+                  {showPw ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              </div>
+              <PasswordStrengthChecklist password={password} />
+            </div>
+
+            <div className="field">
+              <label className="field-label" htmlFor="su-confirm-pw">
+                Confirm password
+              </label>
+              <div style={{ position: 'relative' }}>
+                <input
+                  id="su-confirm-pw"
+                  type={showConfirmPw ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  className="input"
+                  style={{ paddingRight: 44 }}
+                  placeholder="Re-enter your password"
+                  value={confirmPassword}
+                  onChange={(e) => {
+                    setConfirmPassword(e.target.value);
+                    setError(null);
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmPw((v) => !v)}
+                  aria-label={showConfirmPw ? 'Hide confirm password' : 'Show confirm password'}
+                  style={{
+                    position: 'absolute',
+                    right: 10,
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    background: 'none',
+                    border: 'none',
+                    color: 'var(--text-muted)',
+                    padding: 4,
+                  }}
+                >
+                  {showConfirmPw ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              </div>
+              {confirmPassword.length > 0 &&
+                (confirmPassword === password ? (
+                  <span className="pw-match-ok">Passwords match</span>
+                ) : (
+                  <span className="field-error">Passwords do not match.</span>
+                ))}
             </div>
 
             {error && <p className="field-error">{error}</p>}
@@ -650,23 +1154,6 @@ export function SignUpPage({
               <UserPlus size={18} /> Create account
             </button>
           </form>
-
-          <div className="row" style={{ gap: 10 }}>
-            <div className="divider" style={{ flex: 1 }} />
-            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>or</span>
-            <div className="divider" style={{ flex: 1 }} />
-          </div>
-
-          <GoogleSignInButton
-            label="Sign up with Google"
-            loading={googleLoading}
-            onClick={handleGoogleSignup}
-          />
-
-          <p style={{ fontSize: 11.5, textAlign: 'center', color: 'var(--text-muted)' }}>
-            Fill in your full name, course, and year level above to sign up with your official{' '}
-            <strong>@dorsu.edu.ph</strong> Google account.
-          </p>
 
           <p style={{ fontSize: 13, textAlign: 'center', color: 'var(--text-muted)' }}>
             Already have an account?{' '}

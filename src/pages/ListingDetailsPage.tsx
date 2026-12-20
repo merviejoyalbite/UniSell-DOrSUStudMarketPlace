@@ -4,6 +4,7 @@ import {
   CalendarCheck,
   CheckCircle2,
   Edit3,
+  Flag,
   Heart,
   MapPin,
   MessageCircle,
@@ -19,8 +20,8 @@ import { CategoryIcon, getCategoryStyle } from '../components/CategoryMeta';
 import { Modal } from '../components/Modal';
 import { useStore } from '../context/StoreContext';
 import { useToast } from '../context/ToastContext';
-import { MEETUP_SPOTS, REVIEW_TAGS } from '../types';
-import type { ReviewTag } from '../types';
+import { MEETUP_SPOTS, REPORT_REASONS, REVIEW_TAGS } from '../types';
+import type { ReportReason, ReviewTag } from '../types';
 import {
   formatAverageRating,
   formatMeetupDate,
@@ -53,6 +54,7 @@ export function ListingDetailsPage({
     updateReservationStatus,
     getOrCreateChat,
     submitReview,
+    createReport,
   } = useStore();
   const { showToast } = useToast();
 
@@ -62,7 +64,10 @@ export function ListingDetailsPage({
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showReviewModal, setShowReviewModal] = useState(false);
   const [showDeclineModal, setShowDeclineModal] = useState(false);
+  const [showReportModal, setShowReportModal] = useState(false);
   const [declineReason, setDeclineReason] = useState('');
+  const [reportReason, setReportReason] = useState<ReportReason>(REPORT_REASONS[0]);
+  const [reportDetails, setReportDetails] = useState('');
 
   // Reserve form state
   const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
@@ -98,6 +103,16 @@ export function ListingDetailsPage({
       (r) => r.reservationId === myReservation.id && r.reviewerId === user.id,
     );
   }, [db.reviews, myReservation, user]);
+
+  const hasOpenReport = useMemo(() => {
+    if (!listing || !user) return false;
+    return (db.reports ?? []).some(
+      (r) =>
+        r.listingId === listing.id &&
+        r.reporterId === user.id &&
+        r.status === 'pending',
+    );
+  }, [db.reports, listing, user]);
 
   if (!listing) {
     return (
@@ -210,9 +225,26 @@ export function ListingDetailsPage({
     showToast('Thank you for your review!', 'success');
   };
 
+  const handleReportSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = createReport({
+      listingId: listing.id,
+      reason: reportReason,
+      details: reportDetails,
+    });
+    if (!res.ok) {
+      showToast(res.error, 'error');
+      return;
+    }
+    showToast('Report submitted. Admins will review this listing.', 'success');
+    setShowReportModal(false);
+    setReportReason(REPORT_REASONS[0]);
+    setReportDetails('');
+  };
+
   return (
-    <div className="container stack-lg">
-      <div className="row-between">
+    <div className="container stack detail-page">
+      <div className="row-between detail-topbar-desktop">
         <button type="button" className="btn btn-secondary btn-sm" onClick={onBack}>
           <ArrowLeft size={16} /> Back
         </button>
@@ -231,20 +263,40 @@ export function ListingDetailsPage({
 
       <div className="two-col">
         {/* Left: Gallery */}
-        <div className="stack">
+        <div className="stack-sm detail-gallery-col">
           <div
-            className="card"
+            className="card detail-gallery-frame"
             style={{
               padding: 0,
               overflow: 'hidden',
               position: 'relative',
-              aspectRatio: '1 / 1',
               background: catStyle.tint,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
             }}
           >
+            <div className="detail-overlay-actions">
+              <button
+                type="button"
+                className="detail-float-btn"
+                onClick={onBack}
+                aria-label="Back"
+              >
+                <ArrowLeft size={20} />
+              </button>
+              {!isOwner && (
+                <button
+                  type="button"
+                  className="detail-float-btn"
+                  onClick={() => toggleFavorite(listing.id)}
+                  aria-label={isSaved ? 'Unsave listing' : 'Save listing'}
+                  style={{ color: isSaved ? 'var(--favorite)' : undefined }}
+                >
+                  <Heart size={20} fill={isSaved ? 'currentColor' : 'none'} />
+                </button>
+              )}
+            </div>
             {currentImg ? (
               <img
                 src={currentImg}
@@ -380,6 +432,28 @@ export function ListingDetailsPage({
               </span>
             </div>
           </div>
+
+          {!isOwner && !isAdmin && approvalState === 'approved' && (
+            <div className="row" style={{ justifyContent: 'flex-start' }}>
+              {hasOpenReport ? (
+                <span className="badge badge-warning">
+                  <Flag size={12} /> Report submitted · Pending admin review
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  className="report-link-btn"
+                  onClick={() => {
+                    setReportReason(REPORT_REASONS[0]);
+                    setReportDetails('');
+                    setShowReportModal(true);
+                  }}
+                >
+                  <Flag size={14} /> Report this listing
+                </button>
+              )}
+            </div>
+          )}
 
           {/* Existing buyer reservation status */}
           {!isOwner && myReservation && (
@@ -556,32 +630,31 @@ export function ListingDetailsPage({
               </div>
             </div>
           ) : approvalState === 'approved' ? (
-            <div className="stack-sm">
-              {listing.status !== 'sold' && !myReservation && (
+            <div className="detail-action-bar">
+              <button type="button" className="btn btn-primary detail-action-msg" onClick={handleMessage}>
+                <MessageCircle size={18} /> Message
+              </button>
+              {listing.status !== 'sold' && !myReservation ? (
                 <button
                   type="button"
-                  className="btn btn-accent btn-lg btn-full"
+                  className="btn btn-accent detail-action-reserve"
                   onClick={() => {
                     setMeetupSpot(listing.meetupSpot);
                     setShowReserveModal(true);
                   }}
                 >
-                  <CalendarCheck size={18} /> Reserve this item
+                  <CalendarCheck size={18} /> Reserve item
                 </button>
-              )}
-              <div className="form-grid-2">
-                <button type="button" className="btn btn-primary btn-full" onClick={handleMessage}>
-                  <MessageCircle size={17} /> Message seller
-                </button>
+              ) : (
                 <button
                   type="button"
-                  className="btn btn-secondary btn-full"
+                  className="btn btn-secondary detail-action-reserve"
                   onClick={() => toggleFavorite(listing.id)}
                 >
-                  <Heart size={17} fill={isSaved ? 'var(--favorite)' : 'none'} color={isSaved ? 'var(--favorite)' : undefined} />
-                  {isSaved ? 'Saved' : 'Save this item'}
+                  <Heart size={18} fill={isSaved ? 'var(--favorite)' : 'none'} color={isSaved ? 'var(--favorite)' : undefined} />
+                  {isSaved ? 'Saved' : 'Save'}
                 </button>
-              </div>
+              )}
             </div>
           ) : null}
 
@@ -795,6 +868,57 @@ export function ListingDetailsPage({
               </button>
             </form>
           )}
+        </Modal>
+      )}
+
+      {/* Report Listing Modal */}
+      {showReportModal && (
+        <Modal title="Report listing" onClose={() => setShowReportModal(false)}>
+          <form onSubmit={handleReportSubmit} className="stack">
+            <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+              Let the UniSell admin team know what is wrong with <strong>{listing.title}</strong>.
+            </p>
+            <div className="field">
+              <span className="field-label">Reason</span>
+              <div className="row-wrap">
+                {REPORT_REASONS.map((reason) => (
+                  <button
+                    key={reason}
+                    type="button"
+                    className={`chip ${reportReason === reason ? 'active' : ''}`}
+                    onClick={() => setReportReason(reason)}
+                  >
+                    {reason}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="field">
+              <label className="field-label" htmlFor="report-details">
+                Details (optional)
+              </label>
+              <textarea
+                id="report-details"
+                className="textarea"
+                maxLength={400}
+                placeholder="Share extra context to help admins review this listing..."
+                value={reportDetails}
+                onChange={(e) => setReportDetails(e.target.value)}
+              />
+            </div>
+            <div className="row" style={{ justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setShowReportModal(false)}
+              >
+                Cancel
+              </button>
+              <button type="submit" className="btn btn-danger">
+                <Flag size={15} /> Submit report
+              </button>
+            </div>
+          </form>
         </Modal>
       )}
     </div>

@@ -40,10 +40,10 @@ export function MessagesPage({
   }, [chatThreads, query]);
 
   return (
-    <div className="container container-narrow stack-lg">
+    <div className="container container-narrow stack mobile-page">
       <div>
         <span className="eyebrow">Inbox</span>
-        <h1 style={{ fontSize: 26, fontWeight: 700 }}>Messages</h1>
+        <h1 className="page-title">Messages</h1>
       </div>
 
       <div className="search-pill">
@@ -191,37 +191,40 @@ export function ChatPage({
   };
 
   return (
-    <div className="container container-narrow stack">
-      <div className="card-solid row-between" style={{ padding: 12 }}>
-        <div className="row" style={{ minWidth: 0 }}>
-          <button type="button" className="icon-btn" onClick={onBack} aria-label="Back">
-            <ArrowLeft size={18} />
+    <div className="container container-narrow chat-shell">
+      <div className="chat-header">
+        <button type="button" className="icon-btn" onClick={onBack} aria-label="Back">
+          <ArrowLeft size={20} />
+        </button>
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <strong style={{ display: 'block', fontSize: 16, lineHeight: 1.25 }}>{otherName}</strong>
+          <button
+            type="button"
+            onClick={() => onOpenListing(chat.listingId)}
+            style={{
+              background: 'none',
+              border: 'none',
+              padding: 0,
+              color: 'var(--primary)',
+              fontSize: 12.5,
+              fontWeight: 500,
+              textAlign: 'left',
+              maxWidth: '100%',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+              display: 'block',
+            }}
+          >
+            {chat.listingTitle} · {formatPeso(chat.listingPrice)}
           </button>
-          <div style={{ minWidth: 0 }}>
-            <strong style={{ display: 'block', fontSize: 15 }}>{otherName}</strong>
-            <button
-              type="button"
-              onClick={() => onOpenListing(chat.listingId)}
-              style={{
-                background: 'none',
-                border: 'none',
-                padding: 0,
-                color: 'var(--primary)',
-                fontSize: 12,
-                fontWeight: 500,
-                textAlign: 'left',
-              }}
-            >
-              {chat.listingTitle} · {formatPeso(chat.listingPrice)}
-            </button>
-          </div>
         </div>
       </div>
 
-      <div className="card stack">
+      <div className="chat-body">
         <div className="chat-messages">
           {messages.length === 0 ? (
-            <p style={{ fontSize: 13, color: 'var(--text-muted)', textAlign: 'center', margin: 'auto' }}>
+            <p style={{ fontSize: 13.5, color: 'var(--text-muted)', textAlign: 'center', margin: 'auto', padding: '0 20px' }}>
               Start the conversation using a quick reply or message below.
             </p>
           ) : (
@@ -238,31 +241,40 @@ export function ChatPage({
           <div ref={endRef} />
         </div>
 
-        <div className="chips-row">
-          {QUICK_REPLIES.map((qr) => (
-            <button key={qr} type="button" className="chip" onClick={() => submit(qr)}>
-              {qr}
-            </button>
-          ))}
-        </div>
+        <div className="chat-composer-area">
+          <div className="chips-row chat-quick-row">
+            {QUICK_REPLIES.map((qr) => (
+              <button key={qr} type="button" className="chip" onClick={() => submit(qr)}>
+                {qr}
+              </button>
+            ))}
+          </div>
 
-        <form
-          className="row"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (text.trim()) submit(text);
-          }}
-        >
-          <input
-            className="input"
-            placeholder="Write a message..."
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-          />
-          <button type="submit" className="btn btn-primary" disabled={!text.trim()} aria-label="Send">
-            <Send size={17} />
-          </button>
-        </form>
+          <form
+            className="row"
+            style={{ gap: 8 }}
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (text.trim()) submit(text);
+            }}
+          >
+            <input
+              className="input"
+              style={{ borderRadius: 999 }}
+              placeholder="Write a message..."
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+            />
+            <button
+              type="submit"
+              className="btn btn-primary chat-send-btn"
+              disabled={!text.trim()}
+              aria-label="Send"
+            >
+              <Send size={18} />
+            </button>
+          </form>
+        </div>
       </div>
     </div>
   );

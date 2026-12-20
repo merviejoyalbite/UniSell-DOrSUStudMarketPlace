@@ -32,6 +32,7 @@ import {
   SettingsPage,
 } from './pages/ProfilePages';
 import type { AppNotification, RouteName } from './types';
+import { isStandaloneApp } from './utils/helpers';
 
 function isAdminPath(): boolean {
   if (typeof window === 'undefined') return false;
@@ -47,6 +48,7 @@ function StudentAppShell({ onOpenAdminPortal }: { onOpenAdminPortal: () => void 
   const { resolved, toggle } = useTheme();
 
   const [authView, setAuthView] = useState<'welcome' | 'login' | 'signup'>('welcome');
+  const [pendingLoginEmail, setPendingLoginEmail] = useState('');
   const [route, setRoute] = useState<RouteName>('home');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedListingId, setSelectedListingId] = useState<number | null>(null);
@@ -57,9 +59,18 @@ function StudentAppShell({ onOpenAdminPortal }: { onOpenAdminPortal: () => void 
     if (authView === 'login') {
       return (
         <LoginPage
-          onBack={() => setAuthView('welcome')}
-          onSignup={() => setAuthView('signup')}
+          key={pendingLoginEmail || 'login'}
+          initialEmail={pendingLoginEmail}
+          onBack={() => {
+            setPendingLoginEmail('');
+            setAuthView('welcome');
+          }}
+          onSignup={() => {
+            setPendingLoginEmail('');
+            setAuthView('signup');
+          }}
           onSuccess={(role) => {
+            setPendingLoginEmail('');
             if (role === 'admin') {
               onOpenAdminPortal();
             } else {
@@ -74,7 +85,10 @@ function StudentAppShell({ onOpenAdminPortal }: { onOpenAdminPortal: () => void 
         <SignUpPage
           onBack={() => setAuthView('welcome')}
           onLogin={() => setAuthView('login')}
-          onSuccess={() => setRoute('home')}
+          onSuccess={(registeredEmail) => {
+            setPendingLoginEmail(registeredEmail);
+            setAuthView('login');
+          }}
         />
       );
     }
@@ -117,14 +131,19 @@ function StudentAppShell({ onOpenAdminPortal }: { onOpenAdminPortal: () => void 
   };
 
   const handleNotificationTarget = (n: AppNotification) => {
-    if (n.target === 'admin') onOpenAdminPortal();
+    if (n.target === 'admin') {
+      if (!isStandaloneApp()) onOpenAdminPortal();
+      return;
+    }
     else if (n.target === 'dashboard') go('dashboard');
     else if (n.target === 'shop') go('profile');
     else if (n.listingId) openListing(n.listingId);
   };
 
+  const isFocusedView = route === 'details' || route === 'chat' || route === 'post';
+
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${isFocusedView ? 'app-shell-focused' : ''}`}>
       {/* Student Sidebar (Desktop Preview) */}
       <aside className="sidebar" aria-label="Student navigation">
         <BrandMark onClick={() => go('home')} />
@@ -282,14 +301,16 @@ function StudentAppShell({ onOpenAdminPortal }: { onOpenAdminPortal: () => void 
         {route === 'settings' && <SettingsPage onBack={() => go('profile')} />}
       </main>
 
-      {/* Mobile Bottom Tab Bar — 100% Student Only */}
+      {/* Mobile Bottom Tab Bar — Native Android Style */}
       <nav className="bottom-bar" aria-label="Bottom navigation">
         <button
           type="button"
           className={`tab-btn ${route === 'home' ? 'active' : ''}`}
           onClick={() => go('home')}
         >
-          <Home size={20} />
+          <span className="tab-icon-wrap">
+            <Home size={21} strokeWidth={route === 'home' ? 2.4 : 1.9} />
+          </span>
           <span>Home</span>
         </button>
         <button
@@ -297,32 +318,48 @@ function StudentAppShell({ onOpenAdminPortal }: { onOpenAdminPortal: () => void 
           className={`tab-btn ${route === 'search' ? 'active' : ''}`}
           onClick={() => openSearch('')}
         >
-          <Search size={20} />
+          <span className="tab-icon-wrap">
+            <Search size={21} strokeWidth={route === 'search' ? 2.4 : 1.9} />
+          </span>
           <span>Search</span>
         </button>
         <button
           type="button"
-          className="tab-fab"
+          className="tab-btn tab-btn-post"
           aria-label="Post a listing"
           onClick={() => openPost(null)}
         >
-          <Plus size={24} />
+          <span className="tab-fab">
+            <Plus size={22} strokeWidth={2.5} />
+          </span>
+          <span>Sell</span>
         </button>
         <button
           type="button"
           className={`tab-btn ${route === 'messages' || route === 'chat' ? 'active' : ''}`}
           onClick={() => go('messages')}
         >
-          <MessageCircle size={20} />
+          <span className="tab-icon-wrap">
+            <MessageCircle size={21} strokeWidth={route === 'messages' || route === 'chat' ? 2.4 : 1.9} />
+            {unreadMessages > 0 && <span className="tab-dot" />}
+          </span>
           <span>Inbox</span>
-          {unreadMessages > 0 && <span className="tab-dot" />}
         </button>
         <button
           type="button"
           className={`tab-btn ${route === 'profile' || route === 'dashboard' || route === 'favorites' || route === 'settings' || route === 'edit-profile' ? 'active' : ''}`}
           onClick={() => go('profile')}
         >
-          <UserIcon size={20} />
+          <span className="tab-icon-wrap">
+            <UserIcon
+              size={21}
+              strokeWidth={
+                route === 'profile' || route === 'dashboard' || route === 'favorites' || route === 'settings' || route === 'edit-profile'
+                  ? 2.4
+                  : 1.9
+              }
+            />
+          </span>
           <span>Profile</span>
         </button>
       </nav>
@@ -331,21 +368,38 @@ function StudentAppShell({ onOpenAdminPortal }: { onOpenAdminPortal: () => void 
 }
 
 function RootRouter() {
+  const [standalone, setStandalone] = useState<boolean>(() => isStandaloneApp());
   const [mode, setMode] = useState<'student' | 'admin'>(() =>
-    isAdminPath() ? 'admin' : 'student',
+    !isStandaloneApp() && isAdminPath() ? 'admin' : 'student',
   );
 
   useEffect(() => {
-    const sync = () => setMode(isAdminPath() ? 'admin' : 'student');
+    const sync = () => {
+      const isPwa = isStandaloneApp();
+      setStandalone(isPwa);
+      setMode(!isPwa && isAdminPath() ? 'admin' : 'student');
+    };
+    const mq = window.matchMedia('(display-mode: standalone)');
+    sync();
     window.addEventListener('popstate', sync);
     window.addEventListener('hashchange', sync);
+    mq.addEventListener?.('change', sync);
     return () => {
       window.removeEventListener('popstate', sync);
       window.removeEventListener('hashchange', sync);
+      mq.removeEventListener?.('change', sync);
     };
   }, []);
 
+  useEffect(() => {
+    document.documentElement.classList.toggle('pwa-standalone', standalone && mode === 'student');
+    return () => {
+      document.documentElement.classList.remove('pwa-standalone');
+    };
+  }, [standalone, mode]);
+
   const openAdminPortal = () => {
+    if (isStandaloneApp()) return;
     window.history.pushState({}, '', '/admin');
     setMode('admin');
     window.scrollTo({ top: 0 });
@@ -357,7 +411,7 @@ function RootRouter() {
     window.scrollTo({ top: 0 });
   };
 
-  if (mode === 'admin') {
+  if (mode === 'admin' && !standalone) {
     return <AdminPortalApp onExitToStudentApp={openStudentApp} />;
   }
 

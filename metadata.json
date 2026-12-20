@@ -1,5 +1,8 @@
 {
   "name": "UniSell",
   "description": "UniSell is the verified DOrSU student marketplace for buying, selling and reusing campus essentials.",
-  "requestFramePermissions": []
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }

@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Clock,
   Eye,
+  Flag,
   LayoutDashboard,
   ListChecks,
   LogIn,
@@ -11,19 +12,24 @@ import {
   MapPin,
   Monitor,
   Moon,
+  Search,
   ShieldCheck,
   Smartphone,
+  Star,
   Sun,
+  Users,
   XCircle,
 } from 'lucide-react';
+import { Avatar } from '../components/Avatar';
 import { CategoryIcon, getCategoryStyle } from '../components/CategoryMeta';
 import { GoogleSignInButton } from '../components/GoogleSignInButton';
 import { Modal } from '../components/Modal';
 import { useStore } from '../context/StoreContext';
 import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
-import type { Listing } from '../types';
-import { formatPeso, formatRelativeDate } from '../utils/helpers';
+import { COURSES, YEAR_LEVELS } from '../types';
+import type { Listing, ListingReport, ReportStatus } from '../types';
+import { formatAverageRating, formatPeso, formatRelativeDate } from '../utils/helpers';
 
 const DECLINE_PRESETS = [
   'Unclear or missing item photo',
@@ -51,7 +57,16 @@ export function AdminPortalApp({
 }: {
   onExitToStudentApp: () => void;
 }) {
-  const { db, user, login, loginWithGoogle, logout, approveListing, declineListing } = useStore();
+  const {
+    db,
+    user,
+    login,
+    loginWithGoogle,
+    logout,
+    approveListing,
+    declineListing,
+    resolveReport,
+  } = useStore();
   const { resolved, toggle } = useTheme();
   const { showToast } = useToast();
   const isDesktop = useIsDesktopWeb();
@@ -63,10 +78,74 @@ export function AdminPortalApp({
   const [googleLoading, setGoogleLoading] = useState(false);
 
   // Console state
-  const [tab, setTab] = useState<'pending' | 'approved' | 'declined' | 'all'>('pending');
+  const [tab, setTab] = useState<
+    'pending' | 'approved' | 'declined' | 'all' | 'reports' | 'students'
+  >('pending');
+  const [reportFilter, setReportFilter] = useState<ReportStatus | 'all'>('pending');
+  const [studentQuery, setStudentQuery] = useState('');
+  const [studentCourse, setStudentCourse] = useState('All');
+  const [studentYear, setStudentYear] = useState('All');
   const [inspectTarget, setInspectTarget] = useState<Listing | null>(null);
   const [declineTarget, setDeclineTarget] = useState<Listing | null>(null);
   const [declineReason, setDeclineReason] = useState('');
+
+  const reports = useMemo(() => db.reports ?? [], [db.reports]);
+
+  const reportCounts = useMemo(() => {
+    let pending = 0;
+    let resolvedCount = 0;
+    let dismissed = 0;
+    for (const r of reports) {
+      if (r.status === 'pending') pending += 1;
+      else if (r.status === 'resolved') resolvedCount += 1;
+      else dismissed += 1;
+    }
+    return { pending, resolved: resolvedCount, dismissed, all: reports.length };
+  }, [reports]);
+
+  const registeredStudents = useMemo(() => {
+    return db.users
+      .filter((u) => u.role !== 'admin')
+      .map((student) => {
+        const studentListings = db.listings.filter((l) => l.sellerId === student.id);
+        const soldCount = studentListings.filter((l) => l.status === 'sold').length;
+        const studentReviews = db.reviews.filter((r) => r.revieweeId === student.id);
+        return {
+          id: student.id,
+          name: student.name,
+          email: student.email,
+          studentId: student.studentId ?? '—',
+          course: student.course,
+          yearLevel: student.yearLevel,
+          photo: student.photo ?? null,
+          listingsCount: studentListings.length,
+          soldCount,
+          reviews: studentReviews,
+        };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [db.users, db.listings, db.reviews]);
+
+  const filteredStudents = useMemo(() => {
+    const q = studentQuery.trim().toLowerCase();
+    return registeredStudents.filter((s) => {
+      if (studentCourse !== 'All' && s.course !== studentCourse) return false;
+      if (studentYear !== 'All' && s.yearLevel !== studentYear) return false;
+      if (!q) return true;
+      return (
+        s.name.toLowerCase().includes(q) ||
+        s.email.toLowerCase().includes(q) ||
+        s.studentId.toLowerCase().includes(q) ||
+        s.course.toLowerCase().includes(q)
+      );
+    });
+  }, [registeredStudents, studentQuery, studentCourse, studentYear]);
+
+  const filteredReports = useMemo(() => {
+    return reports
+      .filter((r) => (reportFilter === 'all' ? true : r.status === reportFilter))
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  }, [reports, reportFilter]);
 
   const counts = useMemo(() => {
     let pending = 0;
@@ -85,6 +164,7 @@ export function AdminPortalApp({
     return db.listings
       .filter((l) => {
         const state = l.approvalStatus ?? 'approved';
+        if (tab === 'reports' || tab === 'students') return false;
         return tab === 'all' ? true : state === tab;
       })
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
@@ -283,6 +363,20 @@ export function AdminPortalApp({
     if (inspectTarget?.id === declineTarget.id) setInspectTarget(null);
   };
 
+  const handleReportStatus = (report: ListingReport, nextStatus: 'resolved' | 'dismissed') => {
+    const res = resolveReport(report.id, nextStatus);
+    if (!res.ok) {
+      showToast(res.error, 'error');
+      return;
+    }
+    showToast(
+      nextStatus === 'resolved'
+        ? `Report for “${report.listingTitle}” marked as resolved.`
+        : `Report for “${report.listingTitle}” dismissed.`,
+      nextStatus === 'resolved' ? 'success' : 'info',
+    );
+  };
+
   return (
     <div className="app-shell">
       {/* Separate Web Admin Sidebar */}
@@ -360,6 +454,31 @@ export function AdminPortalApp({
           </span>
         </button>
 
+        <div className="divider" style={{ margin: '8px 0' }} />
+
+        <button
+          type="button"
+          className={`nav-item ${tab === 'reports' ? 'active' : ''}`}
+          onClick={() => setTab('reports')}
+        >
+          <Flag size={18} /> Reports
+          {reportCounts.pending > 0 && (
+            <span className="nav-badge" style={{ background: 'var(--danger)' }}>
+              {reportCounts.pending}
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
+          className={`nav-item ${tab === 'students' ? 'active' : ''}`}
+          onClick={() => setTab('students')}
+        >
+          <Users size={18} /> Registered students
+          <span className="nav-badge" style={{ background: 'var(--primary)' }}>
+            {registeredStudents.length}
+          </span>
+        </button>
+
         <div style={{ marginTop: 'auto' }} className="stack-sm">
           <div className="divider" />
           <button type="button" className="nav-item" onClick={onExitToStudentApp}>
@@ -399,10 +518,18 @@ export function AdminPortalApp({
                     ? 'Approved listings'
                     : tab === 'declined'
                       ? 'Declined listings'
-                      : 'All marketplace listings'}
+                      : tab === 'reports'
+                        ? 'Listing reports'
+                        : tab === 'students'
+                          ? 'Registered students'
+                          : 'All marketplace listings'}
               </h1>
               <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-                Review items posted from the UniSell student mobile app before publishing them.
+                {tab === 'reports'
+                  ? 'Review reports submitted by DOrSU students and take action on flagged posts.'
+                  : tab === 'students'
+                    ? 'Directory of verified student accounts registered on UniSell.'
+                    : 'Review items posted from the UniSell student mobile app before publishing them.'}
               </p>
             </div>
             <span className="badge badge-verified" style={{ padding: '7px 14px', fontSize: 12 }}>
@@ -410,28 +537,333 @@ export function AdminPortalApp({
             </span>
           </div>
 
-          <div className="stats-grid">
-            <div className="stat-box" style={{ textAlign: 'left', padding: '16px 20px' }}>
-              <div className="stat-value" style={{ color: 'var(--warning)', fontSize: 26 }}>
+          <div className="admin-stats-grid">
+            <button
+              type="button"
+              className={`stat-box admin-stat-btn ${tab === 'pending' ? 'active' : ''}`}
+              onClick={() => setTab('pending')}
+            >
+              <div className="stat-value tabular-nums" style={{ color: 'var(--warning)', fontSize: 24 }}>
                 {counts.pending}
               </div>
-              <div className="stat-label">Waiting for approval</div>
-            </div>
-            <div className="stat-box" style={{ textAlign: 'left', padding: '16px 20px' }}>
-              <div className="stat-value" style={{ color: 'var(--success)', fontSize: 26 }}>
+              <div className="stat-label">Waiting approval</div>
+            </button>
+            <button
+              type="button"
+              className={`stat-box admin-stat-btn ${tab === 'approved' ? 'active' : ''}`}
+              onClick={() => setTab('approved')}
+            >
+              <div className="stat-value tabular-nums" style={{ color: 'var(--success)', fontSize: 24 }}>
                 {counts.approved}
               </div>
-              <div className="stat-label">Live on Student App</div>
-            </div>
-            <div className="stat-box" style={{ textAlign: 'left', padding: '16px 20px' }}>
-              <div className="stat-value" style={{ color: 'var(--danger)', fontSize: 26 }}>
+              <div className="stat-label">Live listings</div>
+            </button>
+            <button
+              type="button"
+              className={`stat-box admin-stat-btn ${tab === 'declined' ? 'active' : ''}`}
+              onClick={() => setTab('declined')}
+            >
+              <div className="stat-value tabular-nums" style={{ color: 'var(--danger)', fontSize: 24 }}>
                 {counts.declined}
               </div>
-              <div className="stat-label">Declined / Returned</div>
-            </div>
+              <div className="stat-label">Declined</div>
+            </button>
+            <button
+              type="button"
+              className={`stat-box admin-stat-btn ${tab === 'reports' ? 'active' : ''}`}
+              onClick={() => setTab('reports')}
+            >
+              <div className="stat-value tabular-nums" style={{ color: 'var(--danger)', fontSize: 24 }}>
+                {reportCounts.pending}
+              </div>
+              <div className="stat-label">Open reports</div>
+            </button>
+            <button
+              type="button"
+              className={`stat-box admin-stat-btn ${tab === 'students' ? 'active' : ''}`}
+              onClick={() => setTab('students')}
+            >
+              <div className="stat-value tabular-nums" style={{ color: 'var(--primary)', fontSize: 24 }}>
+                {registeredStudents.length}
+              </div>
+              <div className="stat-label">Registered students</div>
+            </button>
           </div>
 
-          {items.length === 0 ? (
+          {tab === 'reports' ? (
+            <div className="stack">
+              <div className="segmented segmented-scroll" role="tablist" aria-label="Filter reports">
+                {(
+                  [
+                    { key: 'pending', label: 'Pending', count: reportCounts.pending },
+                    { key: 'resolved', label: 'Resolved', count: reportCounts.resolved },
+                    { key: 'dismissed', label: 'Dismissed', count: reportCounts.dismissed },
+                    { key: 'all', label: 'All', count: reportCounts.all },
+                  ] as const
+                ).map((entry) => (
+                  <button
+                    key={entry.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={reportFilter === entry.key}
+                    className={`seg-btn ${reportFilter === entry.key ? 'active' : ''}`}
+                    onClick={() => setReportFilter(entry.key)}
+                  >
+                    {entry.label} ({entry.count})
+                  </button>
+                ))}
+              </div>
+
+              {filteredReports.length === 0 ? (
+                <div className="card empty-box">
+                  <div className="empty-icon">
+                    <Flag size={26} />
+                  </div>
+                  <h3>
+                    {reportFilter === 'all' ? 'No reports yet' : `No ${reportFilter} reports`}
+                  </h3>
+                  <p style={{ fontSize: 13 }}>
+                    {reportFilter === 'pending'
+                      ? 'When students flag a listing from item details, it will show up here for review.'
+                      : 'Switch status tabs above to view other report records.'}
+                  </p>
+                </div>
+              ) : (
+                <div className="stack-sm">
+                  {filteredReports.map((report) => {
+                    const targetListing = db.listings.find((l) => l.id === report.listingId) ?? null;
+                    const targetState = targetListing?.approvalStatus ?? 'approved';
+                    return (
+                      <div
+                        key={report.id}
+                        className="card-solid admin-report-card"
+                        style={{
+                          borderColor: report.status === 'pending' ? 'var(--warning)' : undefined,
+                        }}
+                      >
+                        <div className="row" style={{ flex: 1, minWidth: 0, alignItems: 'flex-start' }}>
+                          <div className="admin-report-thumb">
+                            {report.listingImage ? (
+                              <img src={report.listingImage} alt={report.listingTitle} />
+                            ) : (
+                              <Flag size={22} color="var(--warning)" />
+                            )}
+                          </div>
+
+                          <div className="stack-sm" style={{ flex: 1, minWidth: 0, gap: 6 }}>
+                            <div className="row-wrap">
+                              <strong style={{ fontSize: 15 }}>{report.listingTitle}</strong>
+                              <span
+                                className={`badge ${
+                                  report.status === 'pending'
+                                    ? 'badge-warning'
+                                    : report.status === 'resolved'
+                                      ? 'badge-success'
+                                      : 'badge-category'
+                                }`}
+                              >
+                                {report.status === 'pending'
+                                  ? 'Pending'
+                                  : report.status === 'resolved'
+                                    ? 'Resolved'
+                                    : 'Dismissed'}
+                              </span>
+                              <span className="badge badge-danger">{report.reason}</span>
+                            </div>
+
+                            {report.details && (
+                              <p style={{ fontSize: 13, color: 'var(--text)' }}>{report.details}</p>
+                            )}
+
+                            <div className="row-wrap" style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                              <span>
+                                Reported by <strong>{report.reporterName}</strong> ({report.reporterEmail})
+                              </span>
+                              <span>· Seller: {report.sellerName}</span>
+                              <span>· {formatRelativeDate(report.createdAt)}</span>
+                            </div>
+
+                            {report.resolvedAt && (
+                              <div style={{ fontSize: 12, color: 'var(--label)' }}>
+                                Reviewed {formatRelativeDate(report.resolvedAt)}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="row-wrap" style={{ flexShrink: 0, justifyContent: 'flex-end' }}>
+                          {targetListing && (
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => setInspectTarget(targetListing)}
+                            >
+                              <Eye size={14} /> Inspect
+                            </button>
+                          )}
+                          {targetListing && targetState !== 'declined' && (
+                            <button
+                              type="button"
+                              className="btn btn-danger-outline btn-sm"
+                              onClick={() => {
+                                setDeclineTarget(targetListing);
+                                setDeclineReason(`Reported: ${report.reason}`);
+                              }}
+                            >
+                              <XCircle size={14} /> Decline post
+                            </button>
+                          )}
+                          {report.status === 'pending' && (
+                            <>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                onClick={() => handleReportStatus(report, 'dismissed')}
+                              >
+                                Dismiss
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-success btn-sm"
+                                onClick={() => handleReportStatus(report, 'resolved')}
+                              >
+                                <CheckCircle2 size={14} /> Mark resolved
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          ) : tab === 'students' ? (
+            <div className="stack">
+              <div className="admin-filter-row">
+                <div className="search-pill" style={{ flex: 1, minWidth: 220 }}>
+                  <Search size={17} color="var(--text-muted)" />
+                  <input
+                    type="search"
+                    aria-label="Search registered students"
+                    placeholder="Search name, email, Student ID, or course..."
+                    value={studentQuery}
+                    onChange={(e) => setStudentQuery(e.target.value)}
+                  />
+                </div>
+                <select
+                  className="select admin-filter-select"
+                  aria-label="Filter by course"
+                  value={studentCourse}
+                  onChange={(e) => setStudentCourse(e.target.value)}
+                >
+                  <option value="All">All courses</option>
+                  {COURSES.map((course) => (
+                    <option key={course} value={course}>
+                      {course}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  className="select admin-filter-select"
+                  aria-label="Filter by year level"
+                  value={studentYear}
+                  onChange={(e) => setStudentYear(e.target.value)}
+                >
+                  <option value="All">All year levels</option>
+                  {YEAR_LEVELS.map((year) => (
+                    <option key={year} value={year}>
+                      {year}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {filteredStudents.length === 0 ? (
+                <div className="card empty-box">
+                  <div className="empty-icon">
+                    <Users size={26} />
+                  </div>
+                  <h3>No matching students</h3>
+                  <p style={{ fontSize: 13 }}>
+                    Try adjusting your search or course and year level filters.
+                  </p>
+                </div>
+              ) : (
+                <div className="card-solid" style={{ padding: 0, overflow: 'hidden' }}>
+                  <div className="table-scroll">
+                    <table className="admin-table">
+                      <thead>
+                        <tr>
+                          <th>Student</th>
+                          <th>Student ID</th>
+                          <th>Course / Year</th>
+                          <th style={{ textAlign: 'right' }}>Listings</th>
+                          <th style={{ textAlign: 'right' }}>Sold</th>
+                          <th style={{ textAlign: 'right' }}>Rating</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredStudents.map((student) => (
+                          <tr key={student.id}>
+                            <td>
+                              <div className="row" style={{ gap: 10 }}>
+                                <Avatar name={student.name} photo={student.photo} size={36} />
+                                <div style={{ minWidth: 0 }}>
+                                  <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--text)' }}>
+                                    {student.name}
+                                  </div>
+                                  <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                                    {student.email}
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="tabular-nums" style={{ fontWeight: 500 }}>
+                              {student.studentId}
+                            </td>
+                            <td>
+                              <span className="badge badge-category">{student.course}</span>{' '}
+                              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                                {student.yearLevel}
+                              </span>
+                            </td>
+                            <td className="tabular-nums" style={{ textAlign: 'right', fontWeight: 600 }}>
+                              {student.listingsCount}
+                            </td>
+                            <td className="tabular-nums" style={{ textAlign: 'right', fontWeight: 600 }}>
+                              {student.soldCount}
+                            </td>
+                            <td className="tabular-nums" style={{ textAlign: 'right' }}>
+                              {student.reviews.length > 0 ? (
+                                <span
+                                  className="row"
+                                  style={{
+                                    justifyContent: 'flex-end',
+                                    gap: 4,
+                                    color: 'var(--rating)',
+                                    fontWeight: 600,
+                                  }}
+                                >
+                                  <Star size={13} fill="currentColor" />
+                                  {formatAverageRating(student.reviews)}
+                                  <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}>
+                                    ({student.reviews.length})
+                                  </span>
+                                </span>
+                              ) : (
+                                <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>No reviews</span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : items.length === 0 ? (
             <div className="card empty-box">
               <div className="empty-icon">
                 <CheckCircle2 size={26} />

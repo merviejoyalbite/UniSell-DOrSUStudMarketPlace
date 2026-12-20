@@ -33,7 +33,6 @@ export const YEAR_LEVELS = [
   '2nd Year',
   '3rd Year',
   '4th Year',
-  '5th Year',
 ] as const;
 
 export const LISTING_STATUSES = ['available', 'reserved', 'sold'] as const;
@@ -186,6 +185,36 @@ export interface Review {
   sample?: boolean;
 }
 
+export const REPORT_REASONS = [
+  'Misleading or fake item',
+  'Inappropriate content',
+  'Scam or suspicious seller',
+  'Overpriced or duplicate post',
+  'Prohibited campus item',
+  'Other',
+] as const;
+export type ReportReason = (typeof REPORT_REASONS)[number];
+
+export type ReportStatus = 'pending' | 'resolved' | 'dismissed';
+
+export interface ListingReport {
+  id: number;
+  listingId: number;
+  listingTitle: string;
+  listingImage: string | null;
+  sellerId: number;
+  sellerName: string;
+  reporterId: number;
+  reporterName: string;
+  reporterEmail: string;
+  reason: ReportReason;
+  details: string;
+  status: ReportStatus;
+  createdAt: string;
+  resolvedAt?: string;
+  adminNote?: string;
+}
+
 export type ThemeMode = 'system' | 'light' | 'dark';
 
 export interface SeedDatabase {
@@ -197,6 +226,7 @@ export interface SeedDatabase {
   reviews: Review[];
   chats: Chat[];
   chatMessages: ChatMessage[];
+  reports?: ListingReport[];
 }
 
 export type RouteName =

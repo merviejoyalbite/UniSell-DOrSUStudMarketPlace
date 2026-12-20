@@ -32,6 +32,7 @@ import {
   formatReviewCount,
   formatReviewDate,
   formatStatus,
+  isStandaloneApp,
   maskStudentId,
   validateFullName,
   validateNewPassword,
@@ -79,13 +80,13 @@ export function SellerDashboardPage({
   const totalEarned = soldListings.reduce((sum, l) => sum + l.price, 0);
 
   return (
-    <div className="container stack-lg">
-      <div className="row-between" style={{ flexWrap: 'wrap' }}>
+    <div className="container stack mobile-page">
+      <div className="stack-sm page-header-stack">
         <div>
           <span className="eyebrow">Seller Hub</span>
-          <h1 style={{ fontSize: 26, fontWeight: 700 }}>Seller dashboard</h1>
+          <h1 className="page-title">Seller dashboard</h1>
         </div>
-        <div className="segmented" style={{ flexWrap: 'wrap' }}>
+        <div className="segmented segmented-scroll">
           <button
             type="button"
             className={`seg-btn ${tab === 'requests' ? 'active' : ''}`}
@@ -417,13 +418,13 @@ export function ProfilePage({
   const submittedReviews = db.reviews.filter((r) => r.reviewerId === user.id);
 
   return (
-    <div className="container stack-lg">
-      <div className="row-between">
+    <div className="container stack mobile-page">
+      <div className="profile-header-row">
         <div>
           <span className="eyebrow">Account</span>
-          <h1 style={{ fontSize: 26, fontWeight: 700 }}>Profile</h1>
+          <h1 className="page-title">Profile</h1>
         </div>
-        <div className="segmented">
+        <div className="segmented profile-segmented">
           <button
             type="button"
             className={`seg-btn ${tab === 'profile' ? 'active' : ''}`}
@@ -489,7 +490,7 @@ export function ProfilePage({
               <button type="button" className="nav-item" onClick={() => onNavigate('dashboard')}>
                 <Store size={18} /> Seller dashboard
               </button>
-              {user.role === 'admin' && (
+              {user.role === 'admin' && !isStandaloneApp() && (
                 <button type="button" className="nav-item" onClick={() => onNavigate('admin')}>
                   <ShieldCheck size={18} /> Admin review panel
                   {pendingApprovalCount > 0 && (
@@ -556,7 +557,7 @@ export function ProfilePage({
                   <p style={{ fontSize: 13 }}>No active items in your shop.</p>
                 </div>
               ) : (
-                <div className="listings-grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))' }}>
+                <div className="listings-grid">
                   {activeListings.map((item) => (
                     <ListingCard
                       key={item.id}

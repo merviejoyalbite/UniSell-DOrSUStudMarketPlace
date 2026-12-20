@@ -33,15 +33,15 @@ export function HomePage({
   const firstName = user?.name.split(' ')[0] ?? 'Student';
 
   return (
-    <div className="container stack-lg rise-in">
-      <div className="row-between">
-        <div>
-          <span className="eyebrow">DOrSU Campus Marketplace</span>
-          <h1 style={{ fontSize: 'clamp(24px, 3vw, 32px)', fontWeight: 800, lineHeight: 1.15 }}>
+    <div className="container stack rise-in mobile-page">
+      <div className="row-between home-header-row">
+        <div style={{ minWidth: 0 }}>
+          <span className="eyebrow">DOrSU Marketplace</span>
+          <h1 className="page-title">
             Hi, {firstName}
           </h1>
         </div>
-        <div className="row">
+        <div className="row" style={{ gap: 8, flexShrink: 0 }}>
           <button
             type="button"
             className="icon-btn"
@@ -192,10 +192,10 @@ export function SearchPage({
   };
 
   return (
-    <div className="container stack-lg">
+    <div className="container stack mobile-page">
       <div>
         <span className="eyebrow">Explore</span>
-        <h1 style={{ fontSize: 26, fontWeight: 700 }}>Search listings</h1>
+        <h1 className="page-title">Search listings</h1>
       </div>
 
       <div className="search-pill">
@@ -227,39 +227,41 @@ export function SearchPage({
           ))}
         </div>
 
-        <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-          <div className="row-wrap">
-            {(['All', ...CONDITIONS] as const).map((cond) => (
-              <button
-                key={cond}
-                type="button"
-                className={`chip ${condition === cond ? 'active' : ''}`}
-                onClick={() => setCondition(cond)}
-              >
-                {cond === 'All' ? 'Any condition' : cond}
-              </button>
-            ))}
-            <label
-              className="row"
-              style={{
-                fontSize: 13,
-                color: 'var(--text-muted)',
-                cursor: 'pointer',
-                paddingLeft: 6,
-              }}
+        <div className="chips-row">
+          {(['All', ...CONDITIONS] as const).map((cond) => (
+            <button
+              key={cond}
+              type="button"
+              className={`chip ${condition === cond ? 'active' : ''}`}
+              onClick={() => setCondition(cond)}
             >
-              <input
-                type="checkbox"
-                checked={showSold}
-                onChange={(e) => setShowSold(e.target.checked)}
-              />
-              Show sold items
-            </label>
-          </div>
+              {cond === 'All' ? 'Any condition' : cond}
+            </button>
+          ))}
+        </div>
+
+        <div className="row-between search-controls-row">
+          <label
+            className="row"
+            style={{
+              fontSize: 13.5,
+              color: 'var(--text-muted)',
+              cursor: 'pointer',
+              minHeight: 40,
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={showSold}
+              onChange={(e) => setShowSold(e.target.checked)}
+              style={{ width: 17, height: 17, accentColor: 'var(--primary)' }}
+            />
+            Show sold items
+          </label>
 
           <select
             className="select"
-            style={{ width: 'auto', minWidth: 160, minHeight: 38, padding: '6px 12px' }}
+            style={{ width: 'auto', minWidth: 152, minHeight: 40, padding: '6px 12px', fontSize: 13.5 }}
             value={sort}
             onChange={(e) => setSort(e.target.value as 'newest' | 'price-asc' | 'price-desc')}
           >

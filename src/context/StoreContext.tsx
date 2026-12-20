@@ -17,9 +17,11 @@ import type {
   Condition,
   ImageSource,
   Listing,
+  ListingReport,
   ListingStatus,
   NotificationTarget,
   NotificationTone,
+  ReportReason,
   Reservation,
   Review,
   ReviewTag,
@@ -27,7 +29,7 @@ import type {
   StoredUser,
   User,
 } from '../types';
-import { isDorsuEmail } from '../utils/helpers';
+import { isDorsuEmail, validatePassword } from '../utils/helpers';
 
 const DB_KEY = 'unisell.web.db.v1';
 const SESSION_KEY = 'unisell.session';
@@ -135,7 +137,9 @@ function ensureSeedDefaults(db: SeedDatabase, forcePendingSeed = false): SeedDat
     }
   }
 
-  return { ...db, users, listings };
+  const reports = Array.isArray(db.reports) ? db.reports : [];
+
+  return { ...db, users, listings, reports };
 }
 
 function loadDb(): SeedDatabase {
@@ -203,13 +207,18 @@ interface StoreContextValue {
   unreadNotifications: number;
   unreadMessages: number;
   pendingApprovalCount: number;
+  openReportsCount: number;
   chatThreads: ChatThread[];
   userNotifications: AppNotification[];
 
-  login: (email: string, password: string) => { ok: true; user: User } | { ok: false; error: string };
+  login: (
+    email: string,
+    password: string,
+    options?: { studentOnly?: boolean },
+  ) => { ok: true; user: User } | { ok: false; error: string };
   loginWithGoogle: (options?: {
     adminOnly?: boolean;
-    signupProfile?: { name: string; course: string; yearLevel: string };
+    signupProfile?: { name: string; studentId: string; course: string; yearLevel: string };
   }) => Promise<{ ok: true; user: User } | { ok: false; error: string; needsSignup?: boolean }>;
   signup: (input: {
     name: string;
@@ -223,6 +232,11 @@ interface StoreContextValue {
   authReady: boolean;
   updateProfile: (input: { name: string; course: string; yearLevel: string; photo?: string | null }) => { ok: true } | { ok: false; error: string };
   changePassword: (currentPassword: string, newPassword: string) => { ok: true } | { ok: false; error: string };
+  resetPassword: (
+    email: string,
+    studentId: string,
+    newPassword: string,
+  ) => { ok: true } | { ok: false; error: string };
 
   toggleFavorite: (listingId: number) => void;
   createListing: (payload: NewListingPayload) => { ok: true; listing: Listing } | { ok: false; error: string };
@@ -258,6 +272,17 @@ interface StoreContextValue {
     tags: ReviewTag[];
     comment: string;
   }) => { ok: true; review: Review } | { ok: false; error: string };
+
+  createReport: (input: {
+    listingId: number;
+    reason: ReportReason;
+    details: string;
+  }) => { ok: true; report: ListingReport } | { ok: false; error: string };
+  resolveReport: (
+    reportId: number,
+    status: 'resolved' | 'dismissed',
+    adminNote?: string,
+  ) => { ok: true } | { ok: false; error: string };
 
   resetDemoData: () => void;
 }
@@ -333,7 +358,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
-  const login: StoreContextValue['login'] = (email, password) => {
+  const login: StoreContextValue['login'] = (email, password, options) => {
     const normalized = email.trim().toLowerCase();
     if (!isDorsuEmail(normalized)) {
       return { ok: false, error: 'Use your official @dorsu.edu.ph email.' };
@@ -342,6 +367,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!found || found.password !== password) {
       return { ok: false, error: 'Incorrect email or password.' };
     }
+    if (options?.studentOnly && found.role === 'admin') {
+      return {
+        ok: false,
+        error: 'Student accounts only in the mobile app. Use the Admin Portal on desktop web.',
+      };
+    }
     const safe = toSafeUser(found);
     persistSession(safe);
     return { ok: true, user: safe };
@@ -349,11 +380,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const signup: StoreContextValue['signup'] = (input) => {
     const normalized = input.email.trim().toLowerCase();
+    const cleanedId = (input.studentId ?? '').trim().toUpperCase();
     if (!isDorsuEmail(normalized)) {
       return { ok: false, error: 'Use your official @dorsu.edu.ph email.' };
     }
+    if (!cleanedId) {
+      return { ok: false, error: 'Enter your student ID number.' };
+    }
     if (db.users.some((u) => u.email.toLowerCase() === normalized)) {
       return { ok: false, error: 'An account with this email already exists.' };
+    }
+    if (db.users.some((u) => (u.studentId ?? '').trim().toUpperCase() === cleanedId)) {
+      return { ok: false, error: 'This student ID number is already registered.' };
     }
     const newUser: StoredUser = {
       id: nextId(db.users),
@@ -362,13 +400,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       password: input.password,
       course: input.course,
       yearLevel: input.yearLevel,
-      studentId: input.studentId?.trim() || `2026-${String(Math.floor(1000 + Math.random() * 8999))}`,
+      studentId: cleanedId,
       role: 'student',
       photo: null,
     };
     setDb((prev) => ({ ...prev, users: [...prev.users, newUser] }));
     const safe = toSafeUser(newUser);
-    persistSession(safe);
     return { ok: true, user: safe };
   };
 
@@ -413,9 +450,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         };
       }
 
+      const signupProfile = options?.signupProfile;
+      const cleanedSignupId = signupProfile?.studentId.trim().toUpperCase();
+
+      if (signupProfile && cleanedSignupId) {
+        const duplicateIdOwner = db.users.find(
+          (u) =>
+            (u.studentId ?? '').trim().toUpperCase() === cleanedSignupId &&
+            u.email.toLowerCase() !== normalized,
+        );
+        if (duplicateIdOwner) {
+          await signOut(auth).catch(() => {});
+          return {
+            ok: false,
+            error: 'This student ID number is already registered.',
+          };
+        }
+      }
+
       const role: 'student' | 'admin' =
         options?.adminOnly && (existing?.role === 'admin' || isAdminEmail) ? 'admin' : 'student';
-      const signupProfile = options?.signupProfile;
       const displayName =
         signupProfile?.name.trim() ||
         fbUser.displayName?.trim() ||
@@ -433,6 +487,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           name: signupProfile?.name.trim() || existing.name || displayName,
           course: signupProfile?.course || existing.course,
           yearLevel: signupProfile?.yearLevel || existing.yearLevel,
+          studentId: cleanedSignupId || existing.studentId,
           role,
           photo,
         };
@@ -451,7 +506,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           studentId:
             role === 'admin'
               ? 'ADMIN-001'
-              : `2026-${String(Math.floor(1000 + Math.random() * 8999))}`,
+              : cleanedSignupId || `2026-${String(Math.floor(1000 + Math.random() * 8999))}`,
           role,
           photo,
         };
@@ -462,7 +517,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
 
       const safe = toSafeUser(targetUser);
-      persistSession(safe);
 
       // Sync split public/private profile records to Firestore (errors logged as structured JSON)
       try {
@@ -471,6 +525,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         // Structured error already logged by handleFirestoreError
       }
 
+      if (signupProfile) {
+        // Account created from Sign Up page: redirect to Log In screen instead of opening dashboard
+        await signOut(auth).catch(() => {});
+        return { ok: true, user: safe };
+      }
+
+      persistSession(safe);
       return { ok: true, user: safe };
     } catch (err: unknown) {
       const code = (err as { code?: string })?.code ?? '';
@@ -531,6 +592,37 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       ...prev,
       users: prev.users.map((u) =>
         u.id === user.id ? { ...u, password: newPassword } : u,
+      ),
+    }));
+    return { ok: true };
+  };
+
+  const resetPassword: StoreContextValue['resetPassword'] = (email, studentId, newPassword) => {
+    const normalized = email.trim().toLowerCase();
+    const cleanedId = studentId.trim().toUpperCase();
+    if (!isDorsuEmail(normalized)) {
+      return { ok: false, error: 'Use your official @dorsu.edu.ph email.' };
+    }
+    const found = db.users.find(
+      (u) =>
+        u.role !== 'admin' &&
+        u.email.toLowerCase() === normalized &&
+        (u.studentId ?? '').trim().toUpperCase() === cleanedId,
+    );
+    if (!found) {
+      return {
+        ok: false,
+        error: 'We could not find a matching student account for that email and Student ID number.',
+      };
+    }
+    const pwErr = validatePassword(newPassword);
+    if (pwErr) {
+      return { ok: false, error: pwErr };
+    }
+    setDb((prev) => ({
+      ...prev,
+      users: prev.users.map((u) =>
+        u.id === found.id ? { ...u, password: newPassword } : u,
       ),
     }));
     return { ok: true };
@@ -1030,6 +1122,85 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return { ok: true, review };
   };
 
+  const createReport: StoreContextValue['createReport'] = (input) => {
+    if (!user) return { ok: false, error: 'Sign in to report a listing.' };
+    const listing = db.listings.find((l) => l.id === input.listingId);
+    if (!listing) return { ok: false, error: 'Listing not found.' };
+    if (listing.sellerId === user.id) {
+      return { ok: false, error: 'You cannot report your own listing.' };
+    }
+    const existingReports = db.reports ?? [];
+    const alreadyOpen = existingReports.some(
+      (r) =>
+        r.listingId === listing.id &&
+        r.reporterId === user.id &&
+        r.status === 'pending',
+    );
+    if (alreadyOpen) {
+      return { ok: false, error: 'You already have an open report for this listing.' };
+    }
+    const cleanDetails = input.details.trim();
+    const report: ListingReport = {
+      id: nextId(existingReports),
+      listingId: listing.id,
+      listingTitle: listing.title,
+      listingImage: listing.image ?? listing.images?.[0] ?? null,
+      sellerId: listing.sellerId,
+      sellerName: listing.sellerName,
+      reporterId: user.id,
+      reporterName: user.name,
+      reporterEmail: user.email,
+      reason: input.reason,
+      details: cleanDetails,
+      status: 'pending',
+      createdAt: new Date().toISOString(),
+    };
+    setDb((prev) => {
+      let notifications = prev.notifications;
+      const admins = prev.users.filter((u) => u.role === 'admin');
+      for (const admin of admins) {
+        notifications = pushNotification({ ...prev, notifications }, {
+          userId: admin.id,
+          title: 'New listing report',
+          detail: `${user.name} reported “${listing.title}” for ${input.reason}.`,
+          tone: 'amber',
+          target: 'admin',
+          listingId: listing.id,
+        });
+      }
+      return {
+        ...prev,
+        reports: [report, ...(prev.reports ?? [])],
+        notifications,
+      };
+    });
+    return { ok: true, report };
+  };
+
+  const resolveReport: StoreContextValue['resolveReport'] = (reportId, status, adminNote) => {
+    if (!user || user.role !== 'admin') {
+      return { ok: false, error: 'Only admins can update reports.' };
+    }
+    const existing = (db.reports ?? []).find((r) => r.id === reportId);
+    if (!existing) return { ok: false, error: 'Report not found.' };
+    const now = new Date().toISOString();
+    const cleanNote = adminNote?.trim() || undefined;
+    setDb((prev) => ({
+      ...prev,
+      reports: (prev.reports ?? []).map((r) =>
+        r.id === reportId
+          ? {
+              ...r,
+              status,
+              resolvedAt: now,
+              adminNote: cleanNote,
+            }
+          : r,
+      ),
+    }));
+    return { ok: true };
+  };
+
   const resetDemoData = () => {
     const fresh = ensureSeedDefaults(structuredClone(seedData) as SeedDatabase, true);
     setDb(fresh);
@@ -1084,6 +1255,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [db.listings],
   );
 
+  const openReportsCount = useMemo(
+    () => (db.reports ?? []).filter((r) => r.status === 'pending').length,
+    [db.reports],
+  );
+
   return (
     <StoreContext.Provider
       value={{
@@ -1093,6 +1269,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         unreadNotifications,
         unreadMessages,
         pendingApprovalCount,
+        openReportsCount,
         chatThreads,
         userNotifications,
         login,
@@ -1102,6 +1279,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         authReady,
         updateProfile,
         changePassword,
+        resetPassword,
         toggleFavorite,
         createListing,
         updateListing,
@@ -1118,6 +1296,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         sendMessage,
         markChatRead,
         submitReview,
+        createReport,
+        resolveReport,
         resetDemoData,
       }}
     >

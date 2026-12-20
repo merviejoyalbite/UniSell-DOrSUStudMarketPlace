@@ -226,7 +226,7 @@ textarea:focus-visible {
   z-index: 20;
 }
 
-@media (min-width: 1024px) {
+@media (min-width: 1024px) and (orientation: landscape) {
   .sidebar {
     display: flex;
   }
@@ -1038,7 +1038,7 @@ textarea:focus-visible {
 
 @media (min-width: 860px) {
   .dorsu-id-stage {
-    max-width: 260px;
+    max-width: 360px;
     padding: 0;
   }
 }
@@ -1197,18 +1197,27 @@ textarea:focus-visible {
 }
 
 .welcome-footer-meta {
-  justify-content: space-between;
+  justify-content: center;
+  text-align: center;
   max-width: 100%;
+}
+
+@media (min-width: 768px) {
+  .welcome-footer-meta {
+    justify-content: space-between;
+    text-align: left;
+  }
 }
 
 @media (min-width: 860px) {
   .welcome-inner {
-    grid-template-columns: 1.12fr 0.88fr;
+    max-width: 1120px;
+    grid-template-columns: 1.08fr 0.92fr;
     grid-template-areas:
       'header id'
       'actions id';
-    column-gap: 44px;
-    row-gap: 24px;
+    column-gap: 56px;
+    row-gap: 28px;
   }
 
   .welcome-header {
@@ -1220,11 +1229,11 @@ textarea:focus-visible {
   }
 
   .welcome-actions {
-    max-width: 360px;
+    max-width: 430px;
   }
 
   .welcome-footer-meta {
-    max-width: 360px;
+    max-width: 430px;
   }
 }
 
@@ -1740,59 +1749,60 @@ a:focus-visible {
 @media (min-width: 860px) {
   .dorsu-lanyard-rig,
   .dorsu-id-card {
-    max-width: 204px;
+    max-width: 282px;
+  }
+
+  .dorsu-id-card {
+    border-radius: 22px;
+  }
+
+  .dorsu-id-slot {
+    top: 7px;
+    width: 36px;
+    height: 5px;
   }
 
   .dorsu-id-caption {
-    max-width: 230px;
+    max-width: 300px;
   }
 
   .dorsu-lace-svg-wrap {
-    width: 142px;
-    height: 138px;
-    margin-bottom: -14px;
+    width: 192px;
+    height: 176px;
+    margin-bottom: -18px;
   }
 
   .dorsu-id-header {
-    padding: 17px 11px 8px;
+    padding: 23px 16px 12px;
+    gap: 10px;
+    border-bottom-width: 3px;
+  }
+
+  .dorsu-id-card .dorsu-seal-circle {
+    width: 36px !important;
+    height: 36px !important;
   }
 
   .dorsu-id-uni-name {
-    font-size: 8.5px;
+    font-size: 10.5px;
+  }
+
+  .dorsu-id-uni-loc {
+    font-size: 9px;
   }
 
   .dorsu-id-body {
-    padding: 10px 11px;
-    gap: 8px;
-  }
-
-  .dorsu-id-avatar {
-    width: 52px;
-    height: 62px;
-  }
-
-  .dorsu-id-name {
-    font-size: 13px;
-  }
-
-  .dorsu-id-label {
-    font-size: 7.5px;
-  }
-
-  .dorsu-id-value {
-    font-size: 9.5px;
-  }
-
-  .dorsu-id-email {
-    font-size: 8.5px;
+    padding: 15px 16px;
+    gap: 12px;
   }
 
   .dorsu-id-footer {
-    padding: 7px 12px 9px;
+    padding: 10px 16px 12px;
   }
 
   .dorsu-id-barcode {
-    height: 14px;
+    height: 18px;
+    gap: 2px;
   }
 }
 
@@ -1924,4 +1934,1600 @@ a:focus-visible {
   }
 }
 
+/* Tiny animated students walking onto the "Create an account" button carrying ₱ signs */
+.cta-peso-wrap {
+  position: relative;
+  width: 100%;
+  padding-top: 39px;
+}
+
+.cta-peso-btn {
+  position: relative;
+  z-index: 2;
+}
+
+.cta-peso-stage {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  top: 0;
+  height: 44px;
+  pointer-events: none;
+  z-index: 3;
+  overflow: hidden;
+}
+
+.peso-walker {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  will-change: transform;
+}
+
+.peso-walker svg {
+  display: block;
+}
+
+.peso-walker-left {
+  animation: peso-walk-left 7.5s cubic-bezier(0.36, 0.08, 0.34, 1) infinite;
+}
+
+.peso-walker-trail {
+  animation: peso-walk-trail 7.5s cubic-bezier(0.36, 0.08, 0.34, 1) infinite;
+}
+
+.peso-walker-right {
+  animation: peso-walk-right 7.5s cubic-bezier(0.36, 0.08, 0.34, 1) infinite;
+}
+
+.peso-walker-right-trail {
+  animation: peso-walk-right-trail 7.5s cubic-bezier(0.36, 0.08, 0.34, 1) infinite;
+}
+
+.peso-walker-bob {
+  animation: peso-bob 0.65s ease-in-out infinite;
+  transform-origin: center bottom;
+}
+
+.peso-bob-delay {
+  animation-delay: 0.2s;
+  animation-duration: 0.58s;
+}
+
+.peso-bob-alt {
+  animation-delay: 0.12s;
+  animation-duration: 0.68s;
+}
+
+.peso-leg-a {
+  transform-box: fill-box;
+  transform-origin: center top;
+  animation: peso-step 0.65s ease-in-out infinite;
+}
+
+.peso-leg-b {
+  transform-box: fill-box;
+  transform-origin: center top;
+  animation: peso-step 0.65s ease-in-out infinite reverse;
+}
+
+.peso-sign-bounce {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: peso-sign-tilt 1.4s ease-in-out infinite;
+}
+
+.cta-peso-sparkle {
+  position: absolute;
+  bottom: 10px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #F5A623;
+  text-shadow: 0 1px 4px rgba(245, 166, 35, 0.45);
+  opacity: 0;
+  animation: peso-sparkle-rise 3.6s ease-out infinite;
+}
+
+.cta-peso-sparkle-1 {
+  left: 46%;
+  animation-delay: 2.1s;
+}
+
+.cta-peso-sparkle-2 {
+  left: 53%;
+  font-size: 9px;
+  animation-delay: 2.55s;
+}
+
+@keyframes peso-walk-left {
+  0% {
+    left: -38px;
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  32%, 68% {
+    left: calc(36% - 18px);
+    opacity: 1;
+  }
+  88% {
+    left: calc(43% - 18px);
+    opacity: 0;
+  }
+  100% {
+    left: -38px;
+    opacity: 0;
+  }
+}
+
+@keyframes peso-walk-trail {
+  0%, 10% {
+    left: -40px;
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  40%, 70% {
+    left: calc(14% - 16px);
+    opacity: 1;
+  }
+  88% {
+    left: calc(24% - 16px);
+    opacity: 0;
+  }
+  100% {
+    left: -40px;
+    opacity: 0;
+  }
+}
+
+@keyframes peso-walk-right {
+  0% {
+    left: calc(100% + 10px);
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  32%, 68% {
+    left: calc(63% - 19px);
+    opacity: 1;
+  }
+  88% {
+    left: calc(55% - 19px);
+    opacity: 0;
+  }
+  100% {
+    left: calc(100% + 10px);
+    opacity: 0;
+  }
+}
+
+@keyframes peso-walk-right-trail {
+  0%, 10% {
+    left: calc(100% + 16px);
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  40%, 70% {
+    left: calc(84% - 16px);
+    opacity: 1;
+  }
+  88% {
+    left: calc(74% - 16px);
+    opacity: 0;
+  }
+  100% {
+    left: calc(100% + 16px);
+    opacity: 0;
+  }
+}
+
+@keyframes peso-bob {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-2.4px);
+  }
+}
+
+@keyframes peso-step {
+  0%, 100% {
+    transform: rotate(-18deg);
+  }
+  50% {
+    transform: rotate(18deg);
+  }
+}
+
+@keyframes peso-sign-tilt {
+  0%, 100% {
+    transform: rotate(-5deg);
+  }
+  50% {
+    transform: rotate(6deg);
+  }
+}
+
+@keyframes peso-sparkle-rise {
+  0% {
+    transform: translateY(0) scale(0.7);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.95;
+  }
+  80% {
+    opacity: 0.4;
+  }
+  100% {
+    transform: translateY(-26px) scale(1.1);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .peso-walker,
+  .peso-walker-bob,
+  .peso-leg-a,
+  .peso-leg-b,
+  .peso-sign-bounce,
+  .cta-peso-sparkle {
+    animation: none;
+  }
+
+  .peso-walker-trail {
+    left: calc(14% - 16px);
+    opacity: 1;
+  }
+
+  .peso-walker-left {
+    left: calc(36% - 18px);
+    opacity: 1;
+  }
+
+  .peso-walker-right {
+    left: calc(63% - 19px);
+    opacity: 1;
+  }
+
+  .peso-walker-right-trail {
+    left: calc(84% - 16px);
+    opacity: 1;
+  }
+}
+
+/* Semantic Welcome & Auth typography */
+.welcome-title {
+  font-size: clamp(38px, 10vw, 56px);
+  line-height: 1.04;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.welcome-subtitle {
+  font-size: clamp(15.5px, 3.9vw, 18px);
+  line-height: 1.48;
+  color: var(--text-muted);
+  max-width: 520px;
+}
+
+.welcome-footer-note {
+  font-size: 13.5px;
+  color: var(--text-muted);
+}
+
+.auth-card {
+  padding: 28px;
+}
+
+.auth-title {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.auth-subtitle {
+  font-size: 15px;
+  color: var(--text-muted);
+}
+
+/* =====================================================================
+   MOBILE & PORTRAIT (<= 859px): Full-screen edge-to-edge Android layout
+   ===================================================================== */
+@media (max-width: 859px), (orientation: portrait) {
+  .welcome-grid {
+    min-height: 100dvh;
+    width: 100%;
+    padding: calc(26px + env(safe-area-inset-top)) clamp(20px, 5.2vw, 36px) calc(28px + env(safe-area-inset-bottom));
+    align-items: stretch;
+  }
+
+  .welcome-inner {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-height: calc(100dvh - 54px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    grid-template-columns: 1fr !important;
+    grid-template-rows: auto 1fr auto;
+    grid-template-areas:
+      'header'
+      'id'
+      'actions' !important;
+    align-items: center;
+    gap: clamp(14px, 2.4dvh, 24px) !important;
+  }
+
+  .welcome-header {
+    align-self: start;
+    gap: clamp(12px, 2dvh, 18px);
+  }
+
+  .welcome-header .brand-mark {
+    width: clamp(50px, 12vw, 60px);
+    height: clamp(50px, 12vw, 60px);
+    border-radius: 16px;
+  }
+
+  .welcome-header .brand-title {
+    font-size: clamp(23px, 5.6vw, 28px);
+  }
+
+  .welcome-header .brand-sub {
+    font-size: clamp(12.5px, 3vw, 14px);
+  }
+
+  .welcome-title {
+    font-size: clamp(40px, 10.6vw, 54px);
+    line-height: 1.04;
+  }
+
+  .welcome-subtitle {
+    font-size: clamp(16px, 4vw, 19px);
+    line-height: 1.48;
+    max-width: 100%;
+  }
+
+  .dorsu-id-stage {
+    max-width: min(320px, 78vw);
+  }
+
+  .dorsu-lanyard-rig,
+  .dorsu-id-card {
+    max-width: clamp(244px, 61vw, 292px);
+  }
+
+  .dorsu-id-card {
+    border-radius: 22px;
+  }
+
+  .dorsu-id-slot {
+    top: 7px;
+    width: 34px;
+    height: 5px;
+  }
+
+  .dorsu-lace-svg-wrap {
+    width: clamp(162px, 41vw, 198px);
+    height: clamp(152px, 38vw, 184px);
+    margin-bottom: -16px;
+  }
+
+  .dorsu-id-header {
+    padding: 20px 14px 11px;
+    gap: 9px;
+    border-bottom-width: 3px;
+  }
+
+  .dorsu-id-card .dorsu-seal-circle {
+    width: 33px !important;
+    height: 33px !important;
+  }
+
+  .dorsu-id-uni-name {
+    font-size: 9.8px;
+  }
+
+  .dorsu-id-uni-loc {
+    font-size: 8.4px;
+  }
+
+  .dorsu-id-body-visual {
+    padding: 13px;
+  }
+
+  .dorsu-student-svg {
+    max-width: 196px;
+  }
+
+  .dorsu-id-footer {
+    padding: 9px 13px 10px;
+  }
+
+  .dorsu-id-barcode {
+    height: 16px;
+    gap: 2px;
+  }
+
+  .welcome-actions-block {
+    align-self: end;
+    gap: 14px;
+  }
+
+  .welcome-actions,
+  .welcome-footer-meta {
+    max-width: 100%;
+  }
+
+  .welcome-footer-meta {
+    justify-content: center;
+    text-align: center;
+  }
+
+  .cta-peso-wrap {
+    padding-top: 46px;
+  }
+
+  .cta-peso-stage {
+    height: 51px;
+  }
+
+  .peso-walker svg {
+    zoom: 1.14;
+  }
+
+  .welcome-actions .btn-lg {
+    min-height: 58px;
+    font-size: 17px;
+  }
+
+  .welcome-footer-note {
+    font-size: 13.5px;
+  }
+
+  .container-auth {
+    max-width: 100%;
+  }
+
+  .auth-card {
+    padding: 24px 20px;
+  }
+
+  .auth-title {
+    font-size: 27px;
+  }
+
+  .desktop-only-link {
+    display: none !important;
+  }
+}
+
+/* =====================================================================
+   WIDE PORTRAIT (e.g. Android WebView / Desktop-site-on-phone / Tablets)
+   Scale everything proportionally with vw so nothing ever looks tiny!
+   ===================================================================== */
+@media (orientation: portrait) and (min-width: 600px) {
+  .welcome-grid {
+    padding: calc(36px + env(safe-area-inset-top)) clamp(32px, 5.5vw, 56px) calc(40px + env(safe-area-inset-bottom));
+  }
+
+  .welcome-header .brand-mark {
+    width: clamp(58px, 8.6vw, 86px);
+    height: clamp(58px, 8.6vw, 86px);
+    border-radius: 22px;
+  }
+
+  .welcome-header .brand-title {
+    font-size: clamp(28px, 4.3vw, 42px);
+  }
+
+  .welcome-header .brand-sub {
+    font-size: clamp(14.5px, 2.2vw, 21px);
+  }
+
+  .welcome-title {
+    font-size: clamp(50px, 7.8vw, 78px);
+    line-height: 1.03;
+  }
+
+  .welcome-subtitle {
+    font-size: clamp(19px, 3vw, 29px);
+    line-height: 1.45;
+  }
+
+  .dorsu-id-stage {
+    max-width: clamp(320px, 50vw, 480px);
+  }
+
+  .dorsu-lanyard-rig,
+  .dorsu-id-card {
+    max-width: clamp(300px, 45vw, 440px);
+  }
+
+  .dorsu-id-card {
+    border-radius: 28px;
+  }
+
+  .dorsu-id-slot {
+    top: 9px;
+    width: 44px;
+    height: 6.5px;
+  }
+
+  .dorsu-lace-svg-wrap {
+    width: clamp(204px, 31vw, 300px);
+    height: clamp(190px, 29vw, 280px);
+    margin-bottom: -22px;
+  }
+
+  .dorsu-id-header {
+    padding: 28px 20px 15px;
+    gap: 12px;
+    border-bottom-width: 4px;
+  }
+
+  .dorsu-id-card .dorsu-seal-circle {
+    width: clamp(40px, 6vw, 54px) !important;
+    height: clamp(40px, 6vw, 54px) !important;
+  }
+
+  .dorsu-id-uni-name {
+    font-size: clamp(12px, 1.8vw, 17px);
+  }
+
+  .dorsu-id-uni-loc {
+    font-size: clamp(10.5px, 1.5vw, 14px);
+  }
+
+  .dorsu-id-body-visual {
+    padding: clamp(16px, 2.5vw, 24px);
+  }
+
+  .dorsu-student-svg {
+    max-width: clamp(240px, 36vw, 360px);
+  }
+
+  .dorsu-id-footer {
+    padding: 12px 18px 14px;
+  }
+
+  .dorsu-id-barcode {
+    height: clamp(20px, 2.9vw, 28px);
+    gap: 3px;
+  }
+
+  .cta-peso-wrap {
+    padding-top: clamp(58px, 8.8vw, 82px);
+  }
+
+  .cta-peso-stage {
+    height: clamp(64px, 9.6vw, 90px);
+  }
+
+  .peso-walker svg {
+    zoom: 1.7;
+  }
+
+  .welcome-actions {
+    gap: clamp(14px, 2.1vw, 22px);
+  }
+
+  .welcome-actions .btn-lg {
+    min-height: clamp(68px, 10vw, 96px);
+    font-size: clamp(20px, 3.1vw, 30px);
+    gap: 12px;
+  }
+
+  .welcome-actions .btn-lg svg {
+    width: clamp(22px, 3.2vw, 30px);
+    height: clamp(22px, 3.2vw, 30px);
+  }
+
+  .welcome-footer-note {
+    font-size: clamp(16px, 2.4vw, 23px);
+  }
+
+  .auth-card {
+    padding: clamp(32px, 5vw, 48px);
+    border-radius: 28px;
+  }
+
+  .auth-title {
+    font-size: clamp(32px, 4.8vw, 44px);
+  }
+
+  .auth-subtitle,
+  .field-label {
+    font-size: clamp(17px, 2.5vw, 22px);
+  }
+
+  .input, .select, .textarea {
+    font-size: clamp(17px, 2.5vw, 22px);
+    min-height: clamp(54px, 7.6vw, 72px);
+    padding: 14px 18px;
+    border-radius: 18px;
+  }
+
+  .btn {
+    font-size: clamp(17px, 2.5vw, 22px);
+    min-height: clamp(52px, 7.4vw, 68px);
+  }
+
+  .bottom-bar {
+    height: calc(82px + env(safe-area-inset-bottom));
+  }
+
+  .tab-btn {
+    font-size: 13px;
+    min-width: 72px;
+    height: 64px;
+  }
+
+  .tab-fab {
+    width: 64px;
+    height: 64px;
+  }
+
+  .listing-price {
+    font-size: 22px;
+  }
+
+  .listing-title {
+    font-size: 16px;
+    min-height: 44px;
+  }
+}
+
+/* =====================================================================
+   DESKTOP / LAPTOP WEB (>= 860px landscape): Spacious, bold proportions
+   ===================================================================== */
+@media (min-width: 860px) and (orientation: landscape) {
+  .welcome-grid {
+    min-height: 100dvh;
+    padding: clamp(32px, 4vw, 56px) clamp(36px, 5vw, 76px);
+  }
+
+  .welcome-inner {
+    max-width: 1320px;
+    grid-template-columns: 1.14fr 0.86fr;
+    grid-template-areas:
+      'header id'
+      'actions id';
+    column-gap: clamp(44px, 5vw, 88px);
+    row-gap: 32px;
+  }
+
+  .welcome-header {
+    gap: 18px;
+  }
+
+  .welcome-header .brand-mark {
+    width: 58px;
+    height: 58px;
+    border-radius: 17px;
+  }
+
+  .welcome-header .brand-title {
+    font-size: 28px;
+  }
+
+  .welcome-header .brand-sub {
+    font-size: 14px;
+  }
+
+  .welcome-title {
+    font-size: clamp(52px, 5.2vw, 76px);
+    line-height: 1.03;
+  }
+
+  .welcome-subtitle {
+    font-size: clamp(18px, 1.45vw, 21px);
+    line-height: 1.5;
+    max-width: 580px;
+  }
+
+  .dorsu-id-stage {
+    max-width: 440px;
+  }
+
+  .dorsu-lanyard-rig,
+  .dorsu-id-card {
+    max-width: 344px;
+  }
+
+  .dorsu-id-card {
+    border-radius: 26px;
+  }
+
+  .dorsu-id-slot {
+    top: 8px;
+    width: 42px;
+    height: 6px;
+  }
+
+  .dorsu-lace-svg-wrap {
+    width: 234px;
+    height: 214px;
+    margin-bottom: -21px;
+  }
+
+  .dorsu-id-header {
+    padding: 27px 20px 14px;
+    gap: 12px;
+    border-bottom-width: 3.5px;
+  }
+
+  .dorsu-id-card .dorsu-seal-circle {
+    width: 44px !important;
+    height: 44px !important;
+  }
+
+  .dorsu-id-uni-name {
+    font-size: 12.5px;
+  }
+
+  .dorsu-id-uni-loc {
+    font-size: 10.5px;
+  }
+
+  .dorsu-id-body-visual {
+    padding: 16px;
+  }
+
+  .dorsu-student-svg {
+    max-width: 272px;
+  }
+
+  .dorsu-id-footer {
+    padding: 12px 18px 14px;
+  }
+
+  .dorsu-id-barcode {
+    height: 22px;
+    gap: 2.5px;
+  }
+
+  .welcome-actions {
+    max-width: 480px;
+  }
+
+  .welcome-actions .btn-lg {
+    min-height: 58px;
+    font-size: 17px;
+  }
+
+  .welcome-footer-meta {
+    max-width: 480px;
+  }
+
+  .welcome-footer-note {
+    font-size: 14px;
+  }
+
+  .desktop-only-link {
+    font-size: 14px;
+  }
+
+  .cta-peso-wrap {
+    padding-top: 50px;
+  }
+
+  .cta-peso-stage {
+    height: 55px;
+  }
+
+  .peso-walker svg {
+    zoom: 1.25;
+  }
+
+  /* Bigger desktop marketplace & auth pages */
+  .container {
+    max-width: 1440px;
+  }
+
+  .container-narrow {
+    max-width: 860px;
+  }
+
+  .container-auth {
+    max-width: 560px;
+  }
+
+  .auth-card {
+    padding: 36px;
+    border-radius: 26px;
+  }
+
+  .auth-title {
+    font-size: 32px;
+  }
+
+  .auth-subtitle {
+    font-size: 16px;
+  }
+
+  .sidebar {
+    width: 280px;
+    padding: 24px 18px;
+  }
+
+  .sidebar .brand-mark {
+    width: 48px;
+    height: 48px;
+  }
+
+  .sidebar .brand-title {
+    font-size: 23px;
+  }
+
+  .sidebar .brand-sub {
+    font-size: 12px;
+  }
+
+  .nav-item {
+    font-size: 15px;
+    padding: 12px 15px;
+  }
+
+  .main-area {
+    padding: 32px 40px 56px;
+  }
+
+  .card,
+  .card-solid {
+    padding: 24px;
+  }
+
+  .btn {
+    font-size: 15px;
+    min-height: 46px;
+  }
+
+  .input,
+  .select,
+  .textarea {
+    font-size: 15px;
+    min-height: 48px;
+  }
+
+  .field-label {
+    font-size: 14px;
+  }
+
+  .listing-price {
+    font-size: 21px;
+  }
+
+  .listing-title {
+    font-size: 14.5px;
+    min-height: 42px;
+  }
+
+  .listing-meta,
+  .listing-footer {
+    font-size: 12.5px;
+  }
+}
+
+/* =====================================================================
+   INSTALLED PWA STANDALONE MODE — ALWAYS full-screen student mobile view
+   (Never clamp into a skinny 500px box!)
+   ===================================================================== */
+.pwa-standalone .app-shell {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-height: 100dvh;
+  margin: 0;
+  background: var(--bg);
+}
+
+.pwa-standalone .sidebar {
+  display: none !important;
+}
+
+.pwa-standalone .main-area {
+  padding: calc(16px + env(safe-area-inset-top)) 16px calc(98px + env(safe-area-inset-bottom)) !important;
+}
+
+.pwa-standalone .bottom-bar {
+  display: flex !important;
+  left: 0 !important;
+  right: 0 !important;
+  transform: none !important;
+  width: 100% !important;
+  max-width: 100% !important;
+}
+
+.pwa-standalone .desktop-only-link {
+  display: none !important;
+}
+
+.pwa-standalone .listings-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 12px !important;
+}
+
+.pwa-standalone .profile-grid,
+.pwa-standalone .detail-grid {
+  grid-template-columns: 1fr !important;
+}
+
+.pwa-standalone .welcome-grid {
+  width: 100%;
+  max-width: 100%;
+  min-height: 100dvh;
+  align-items: stretch;
+}
+
+.pwa-standalone .welcome-inner {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-height: calc(100dvh - 64px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  grid-template-columns: 1fr !important;
+  grid-template-rows: auto 1fr auto;
+  grid-template-areas:
+    'header'
+    'id'
+    'actions' !important;
+  align-items: center;
+}
+
+.pwa-standalone .welcome-header {
+  align-self: start;
+}
+
+.pwa-standalone .welcome-actions-block {
+  align-self: end;
+}
+
+.pwa-standalone .welcome-actions,
+.pwa-standalone .welcome-footer-meta {
+  max-width: 100% !important;
+}
+
+.pwa-standalone .welcome-footer-meta {
+  justify-content: center !important;
+  text-align: center !important;
+}
+
+.pwa-standalone .container-auth {
+  max-width: 100% !important;
+}
+
+/* Center Login & Sign Up forms both vertically and horizontally on all screen sizes */
+.welcome-grid.welcome-grid-auth,
+.pwa-standalone .welcome-grid.welcome-grid-auth {
+  display: flex !important;
+  flex-direction: column;
+  align-items: center !important;
+  justify-content: center !important;
+  min-height: 100dvh;
+  overflow-y: auto;
+}
+
+.welcome-grid-auth .container-auth {
+  width: 100%;
+  margin: auto 0;
+}
+
+/* Password strength meter & strong-password checklist */
+.pw-strength-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+}
+
+.pw-strength-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.pw-strength-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.pw-strength-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.2s ease, background-color 0.2s ease;
+}
+
+.pw-checklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 4px;
+}
+
+.pw-rule {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+  transition: color 0.15s ease;
+}
+
+.pw-rule.met {
+  color: var(--success);
+  font-weight: 500;
+}
+
+.pw-match-ok {
+  font-size: 12px;
+  color: var(--success);
+  font-weight: 500;
+}
+
+/* =====================================================================
+   NATIVE ANDROID APP EXPERIENCE — Shell, Bottom Bar, Chat, Details, Sheets
+   ===================================================================== */
+html,
+body,
+#root {
+  overflow-x: clip;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.page-title {
+  font-size: clamp(24px, 6.2vw, 30px);
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+
+.mobile-page {
+  min-width: 0;
+}
+
+/* Android Material-inspired 5-slot Bottom Navigation Bar */
+.bottom-bar {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: center;
+  justify-items: center;
+  height: calc(68px + env(safe-area-inset-bottom));
+  padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+  background: var(--nav-bg);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  box-shadow: 0 -2px 16px rgba(15, 45, 55, 0.07);
+}
+
+.tab-btn {
+  width: 100%;
+  min-width: 0;
+  height: 54px;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  border-radius: 12px;
+  transition: color 0.16s ease;
+}
+
+.tab-btn.active {
+  color: var(--primary);
+  font-weight: 700;
+}
+
+.tab-icon-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 28px;
+  border-radius: 999px;
+  transition: background-color 0.18s ease, transform 0.15s ease;
+}
+
+.tab-btn.active .tab-icon-wrap {
+  background: var(--primary-light);
+}
+
+.tab-btn:active .tab-icon-wrap {
+  transform: scale(0.94);
+}
+
+.tab-btn .tab-dot {
+  top: 2px;
+  right: 8px;
+  width: 8px;
+  height: 8px;
+}
+
+.tab-btn-post {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.tab-fab {
+  width: 44px;
+  height: 30px;
+  border-radius: 999px;
+  border: none;
+  background: var(--grad-accent);
+  color: var(--on-accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transform: none;
+  box-shadow: 0 3px 10px rgba(244, 162, 97, 0.4);
+}
+
+/* Hide bottom tab bar on focused full-screen views (details, chat, post) */
+@media (max-width: 1023px), (orientation: portrait) {
+  .app-shell-focused .bottom-bar {
+    display: none !important;
+  }
+
+  .app-shell-focused .main-area {
+    padding-bottom: calc(20px + env(safe-area-inset-bottom)) !important;
+  }
+}
+
+/* Mobile-friendly segmented tabs */
+.segmented-scroll {
+  width: 100%;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.segmented-scroll .seg-btn {
+  flex: 0 0 auto;
+}
+
+.profile-header-row {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.profile-segmented {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.profile-segmented .seg-btn {
+  text-align: center;
+}
+
+@media (min-width: 700px) and (orientation: landscape) {
+  .profile-header-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .profile-segmented {
+    width: auto;
+    display: inline-flex;
+  }
+}
+
+/* Native full-height Chat layout */
+.chat-shell {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  gap: 10px;
+}
+
+.chat-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--surface-solid);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: var(--shadow-card);
+  flex-shrink: 0;
+}
+
+.chat-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  background: var(--surface-solid);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  overflow: hidden;
+  box-shadow: var(--shadow-card);
+}
+
+.chat-body .chat-messages {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  padding: 14px 12px;
+}
+
+.chat-composer-area {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+  background: var(--surface-elevated);
+}
+
+.chat-quick-row {
+  padding-bottom: 2px;
+}
+
+.chat-send-btn {
+  width: 46px;
+  height: 46px;
+  min-height: 46px;
+  padding: 0;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* Listing details — full-bleed mobile photo + floating controls + sticky bottom action bar */
+.detail-gallery-frame {
+  aspect-ratio: 1 / 1;
+}
+
+.detail-overlay-actions {
+  display: none;
+}
+
+.detail-float-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.92);
+  color: #1F3A4D;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 14px rgba(10, 30, 40, 0.18);
+  backdrop-filter: blur(8px);
+}
+
+[data-theme='dark'] .detail-float-btn {
+  background: rgba(20, 27, 69, 0.88);
+  color: #FFFFFF;
+}
+
+.detail-action-bar {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 10px;
+}
+
+.detail-action-bar .btn {
+  min-height: 50px;
+  font-size: 15px;
+}
+
+/* Mobile-specific native adjustments (phones & installed Android app) */
+@media (max-width: 1023px), (orientation: portrait) {
+  .main-area {
+    padding: calc(12px + env(safe-area-inset-top)) 14px calc(86px + env(safe-area-inset-bottom));
+  }
+
+  .pwa-standalone .main-area {
+    padding: calc(12px + env(safe-area-inset-top)) 14px calc(86px + env(safe-area-inset-bottom)) !important;
+  }
+
+  .icon-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .chips-row {
+    margin-left: -14px;
+    margin-right: -14px;
+    padding-left: 14px;
+    padding-right: 14px;
+    scroll-snap-type: x proximity;
+  }
+
+  .chat-quick-row {
+    margin-left: 0;
+    margin-right: 0;
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  .chip {
+    min-height: 38px;
+    padding: 8px 14px;
+    font-size: 13.5px;
+    scroll-snap-align: start;
+  }
+
+  .search-pill {
+    min-height: 48px;
+    padding: 4px 6px 4px 14px;
+  }
+
+  .search-pill input {
+    font-size: 15px;
+  }
+
+  .listings-grid {
+    gap: 10px;
+  }
+
+  .listing-card {
+    border-radius: 16px;
+  }
+
+  .listing-body {
+    padding: 10px;
+    gap: 3px;
+  }
+
+  .listing-price {
+    font-size: 18px;
+  }
+
+  .listing-title {
+    font-size: 13.5px;
+    min-height: 38px;
+  }
+
+  .card,
+  .card-solid {
+    border-radius: 18px;
+    padding: 16px;
+  }
+
+  .nav-item {
+    min-height: 50px;
+    font-size: 15px;
+    padding: 12px 10px;
+  }
+
+  /* Edge-to-edge Listing Details on Android */
+  .detail-topbar-desktop {
+    display: none;
+  }
+
+  .detail-page {
+    padding-bottom: calc(82px + env(safe-area-inset-bottom));
+  }
+
+  .detail-gallery-col {
+    margin: calc(-12px - env(safe-area-inset-top)) -14px 0;
+  }
+
+  .detail-gallery-frame {
+    border-radius: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    aspect-ratio: 4 / 3.8;
+  }
+
+  .detail-overlay-actions {
+    display: flex;
+    position: absolute;
+    top: calc(12px + env(safe-area-inset-top));
+    left: 12px;
+    right: 12px;
+    align-items: center;
+    justify-content: space-between;
+    z-index: 5;
+  }
+
+  .detail-action-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 10px 14px calc(12px + env(safe-area-inset-bottom));
+    background: var(--nav-bg);
+    border-top: 1px solid var(--border);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    z-index: 45;
+    box-shadow: 0 -4px 18px rgba(15, 45, 55, 0.08);
+  }
+
+  /* Edge-to-edge full-screen native Chat on Android */
+  .chat-shell {
+    margin: calc(-12px - env(safe-area-inset-top)) -14px calc(-20px - env(safe-area-inset-bottom));
+    height: 100dvh;
+    gap: 0;
+  }
+
+  .chat-header {
+    border-radius: 0;
+    border-left: none;
+    border-right: none;
+    border-top: none;
+    padding: calc(10px + env(safe-area-inset-top)) 12px 10px;
+    box-shadow: 0 2px 10px rgba(15, 45, 55, 0.06);
+  }
+
+  .chat-body {
+    border-radius: 0;
+    border: none;
+    box-shadow: none;
+  }
+
+  /* Native Android bottom-sheet modal */
+  .modal-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .modal-card {
+    max-width: 100%;
+    max-height: 88dvh;
+    border-radius: 24px 24px 0 0;
+    padding: 20px 18px calc(22px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (min-width: 1024px) and (orientation: landscape) {
+  .bottom-bar {
+    display: none !important;
+  }
+
+  .chat-shell {
+    height: calc(100dvh - 88px);
+  }
+
+  .page-title {
+    font-size: 32px;
+  }
+}
+
+/* Report link on Listing Details */
+.report-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  margin-left: -10px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.report-link-btn:hover {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+/* Admin Console: Overview strip, Reports, Registered students table */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 10px;
+}
+
+.admin-stat-btn {
+  text-align: left;
+  padding: 14px 16px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.admin-stat-btn:hover {
+  border-color: var(--border-strong);
+}
+
+.admin-stat-btn.active {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+
+.admin-report-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.admin-report-thumb {
+  width: 72px;
+  height: 72px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--warning-soft);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.admin-report-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.admin-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.admin-filter-select {
+  width: auto;
+  min-width: 148px;
+}
+
+.table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.admin-table th {
+  text-align: left;
+  padding: 12px 16px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  background: var(--surface-muted);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.admin-table td {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.admin-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.admin-table tbody tr:hover {
+  background: var(--surface-muted);
+}
 
