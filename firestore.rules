@@ -9,7 +9,7 @@ service cloud.firestore {
 
     // --- Global Primitives ---
     function isValidId(id) {
-      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
     function incoming() {
@@ -41,6 +41,10 @@ service cloud.firestore {
         request.auth.token.email.lower() == 'merviejoyalbite@gmail.com' ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
+    }
+
+    function isMember() {
+      return isDorsuEmail() || isAdmin();
     }
 
     // --- Validation Blueprints ---
@@ -96,6 +100,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'uid',
           'email',
+          'studentId',
           'provider',
           'createdAt',
           'updatedAt'
@@ -107,10 +112,505 @@ service cloud.firestore {
         && data.email.size() >= 5
         && data.email.size() <= 254
         && data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')
+        && (!('studentId' in data) || (data.studentId is string && data.studentId.size() >= 1 && data.studentId.size() <= 32))
         && data.provider is string
         && data.provider == 'google.com'
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function isValidImageList(imgs) {
+      return imgs is list
+        && imgs.size() >= 1
+        && imgs.size() <= 5
+        && imgs[0] is string && imgs[0].size() <= 160000
+        && (imgs.size() < 2 || (imgs[1] is string && imgs[1].size() <= 160000))
+        && (imgs.size() < 3 || (imgs[2] is string && imgs[2].size() <= 160000))
+        && (imgs.size() < 4 || (imgs[3] is string && imgs[3].size() <= 160000))
+        && (imgs.size() < 5 || (imgs[4] is string && imgs[4].size() <= 160000));
+    }
+
+    function isValidFavorites(data, userId) {
+      return data.keys().hasAll(['uid', 'listingIds', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'listingIds', 'updatedAt'])
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.listingIds is list
+        && data.listingIds.size() <= 100
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidListing(data, listingId) {
+      return data.keys().hasAll([
+          'id',
+          'legacyId',
+          'title',
+          'description',
+          'price',
+          'category',
+          'condition',
+          'status',
+          'approvalStatus',
+          'meetupSpot',
+          'sellerUid',
+          'sellerId',
+          'sellerName',
+          'sellerCourse',
+          'sellerYearLevel',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'legacyId',
+          'title',
+          'description',
+          'price',
+          'category',
+          'condition',
+          'status',
+          'approvalStatus',
+          'declineReason',
+          'reviewedBy',
+          'meetupSpot',
+          'image',
+          'images',
+          'imageType',
+          'sellerUid',
+          'sellerId',
+          'sellerName',
+          'sellerCourse',
+          'sellerYearLevel',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id is string
+        && isValidId(data.id)
+        && data.id == listingId
+        && data.legacyId is number
+        && data.title is string
+        && data.title.size() >= 2
+        && data.title.size() <= 120
+        && data.description is string
+        && data.description.size() >= 1
+        && data.description.size() <= 1500
+        && data.price is number
+        && data.price > 0
+        && data.price <= 1000000
+        && data.category in ['Textbooks', 'Uniforms', 'Gadgets', 'Dorm Items', 'Food', 'Others']
+        && data.condition in ['New', 'Used']
+        && data.status in ['available', 'reserved', 'sold']
+        && data.approvalStatus in ['pending', 'approved', 'declined']
+        && data.meetupSpot is string
+        && data.meetupSpot.size() >= 2
+        && data.meetupSpot.size() <= 100
+        && data.sellerUid is string
+        && isValidId(data.sellerUid)
+        && data.sellerId is number
+        && data.sellerName is string
+        && data.sellerName.size() >= 1
+        && data.sellerName.size() <= 80
+        && data.sellerCourse is string
+        && data.sellerCourse.size() >= 2
+        && data.sellerCourse.size() <= 24
+        && data.sellerYearLevel is string
+        && data.sellerYearLevel.size() >= 2
+        && data.sellerYearLevel.size() <= 24
+        && (!('declineReason' in data) || (data.declineReason is string && data.declineReason.size() <= 500))
+        && (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 80))
+        && (!('image' in data) || (data.image is string && data.image.size() <= 200000))
+        && (!('images' in data) || isValidImageList(data.images))
+        && (!('imageType' in data) || data.imageType in ['sample', 'camera'])
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReservation(data, resId) {
+      return data.keys().hasAll([
+          'id',
+          'legacyId',
+          'listingId',
+          'listingDocId',
+          'listingTitle',
+          'buyerUid',
+          'buyerId',
+          'buyerName',
+          'buyerCourse',
+          'buyerYearLevel',
+          'sellerUid',
+          'sellerId',
+          'status',
+          'meetupSpot',
+          'meetupAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'legacyId',
+          'listingId',
+          'listingDocId',
+          'listingTitle',
+          'buyerUid',
+          'buyerId',
+          'buyerName',
+          'buyerCourse',
+          'buyerYearLevel',
+          'sellerUid',
+          'sellerId',
+          'status',
+          'meetupSpot',
+          'meetupAt',
+          'note',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id is string
+        && isValidId(data.id)
+        && data.id == resId
+        && data.legacyId is number
+        && data.listingId is number
+        && data.listingDocId is string
+        && isValidId(data.listingDocId)
+        && data.listingTitle is string
+        && data.listingTitle.size() >= 1
+        && data.listingTitle.size() <= 120
+        && data.buyerUid is string
+        && isValidId(data.buyerUid)
+        && data.buyerId is number
+        && data.buyerName is string
+        && data.buyerName.size() >= 1
+        && data.buyerName.size() <= 80
+        && data.buyerCourse is string
+        && data.buyerCourse.size() >= 2
+        && data.buyerCourse.size() <= 24
+        && data.buyerYearLevel is string
+        && data.buyerYearLevel.size() >= 2
+        && data.buyerYearLevel.size() <= 24
+        && data.sellerUid is string
+        && isValidId(data.sellerUid)
+        && data.sellerId is number
+        && data.status in ['pending', 'accepted', 'declined', 'cancelled', 'completed']
+        && data.meetupSpot is string
+        && data.meetupSpot.size() >= 2
+        && data.meetupSpot.size() <= 100
+        && data.meetupAt is string
+        && data.meetupAt.size() >= 4
+        && data.meetupAt.size() <= 64
+        && (!('note' in data) || (data.note is string && data.note.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChat(data, chatId) {
+      return data.keys().hasAll([
+          'id',
+          'legacyId',
+          'listingId',
+          'listingDocId',
+          'buyerUid',
+          'buyerId',
+          'buyerName',
+          'sellerUid',
+          'sellerId',
+          'sellerName',
+          'listingTitle',
+          'listingPrice',
+          'listingCategory',
+          'listingStatus',
+          'lastMessage',
+          'lastMessageAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'legacyId',
+          'listingId',
+          'listingDocId',
+          'buyerUid',
+          'buyerId',
+          'buyerName',
+          'sellerUid',
+          'sellerId',
+          'sellerName',
+          'listingTitle',
+          'listingPrice',
+          'listingImage',
+          'listingCategory',
+          'listingStatus',
+          'lastMessage',
+          'lastMessageAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id is string
+        && isValidId(data.id)
+        && data.id == chatId
+        && data.legacyId is number
+        && data.listingId is number
+        && data.listingDocId is string
+        && isValidId(data.listingDocId)
+        && data.buyerUid is string
+        && isValidId(data.buyerUid)
+        && data.buyerId is number
+        && data.buyerName is string
+        && data.buyerName.size() >= 1
+        && data.buyerName.size() <= 80
+        && data.sellerUid is string
+        && isValidId(data.sellerUid)
+        && data.sellerId is number
+        && data.sellerName is string
+        && data.sellerName.size() >= 1
+        && data.sellerName.size() <= 80
+        && data.listingTitle is string
+        && data.listingTitle.size() >= 1
+        && data.listingTitle.size() <= 120
+        && data.listingPrice is number
+        && data.listingPrice > 0
+        && data.listingCategory in ['Textbooks', 'Uniforms', 'Gadgets', 'Dorm Items', 'Food', 'Others']
+        && data.listingStatus in ['available', 'reserved', 'sold']
+        && (!('listingImage' in data) || (data.listingImage is string && data.listingImage.size() <= 200000))
+        && data.lastMessage is string
+        && data.lastMessage.size() <= 1000
+        && data.lastMessageAt is string
+        && data.lastMessageAt.size() <= 64
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data, chatId, messageId) {
+      return data.keys().hasAll([
+          'id',
+          'legacyId',
+          'chatId',
+          'chatDocId',
+          'senderUid',
+          'senderId',
+          'body',
+          'read',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'legacyId',
+          'chatId',
+          'chatDocId',
+          'senderUid',
+          'senderId',
+          'body',
+          'read',
+          'createdAt'
+        ])
+        && data.id is string
+        && isValidId(data.id)
+        && data.id == messageId
+        && data.legacyId is number
+        && data.chatId is number
+        && data.chatDocId is string
+        && isValidId(data.chatDocId)
+        && data.chatDocId == chatId
+        && data.senderUid is string
+        && isValidId(data.senderUid)
+        && data.senderId is number
+        && data.body is string
+        && data.body.size() >= 1
+        && data.body.size() <= 1000
+        && data.read is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data, notificationId) {
+      return data.keys().hasAll([
+          'id',
+          'legacyId',
+          'userUid',
+          'userId',
+          'title',
+          'detail',
+          'tone',
+          'target',
+          'read',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'legacyId',
+          'userUid',
+          'userId',
+          'title',
+          'detail',
+          'tone',
+          'target',
+          'listingId',
+          'reservationId',
+          'read',
+          'createdAt'
+        ])
+        && data.id is string
+        && isValidId(data.id)
+        && data.id == notificationId
+        && data.legacyId is number
+        && data.userUid is string
+        && isValidId(data.userUid)
+        && data.userId is number
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 120
+        && data.detail is string
+        && data.detail.size() >= 1
+        && data.detail.size() <= 400
+        && data.tone in ['teal', 'green', 'amber', 'blue']
+        && data.target in ['listing', 'dashboard', 'shop', 'review', 'admin', 'none']
+        && (!('listingId' in data) || data.listingId is number)
+        && (!('reservationId' in data) || data.reservationId is number)
+        && data.read is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReview(data, reviewId) {
+      return data.keys().hasAll([
+          'id',
+          'legacyId',
+          'listingId',
+          'reservationId',
+          'reviewerUid',
+          'reviewerId',
+          'reviewerName',
+          'revieweeUid',
+          'revieweeId',
+          'revieweeName',
+          'rating',
+          'tags',
+          'comment',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'legacyId',
+          'listingId',
+          'reservationId',
+          'reviewerUid',
+          'reviewerId',
+          'reviewerName',
+          'revieweeUid',
+          'revieweeId',
+          'revieweeName',
+          'rating',
+          'tags',
+          'comment',
+          'createdAt'
+        ])
+        && data.id is string
+        && isValidId(data.id)
+        && data.id == reviewId
+        && data.legacyId is number
+        && data.listingId is number
+        && data.reservationId is number
+        && data.reviewerUid is string
+        && isValidId(data.reviewerUid)
+        && data.reviewerId is number
+        && data.reviewerName is string
+        && data.reviewerName.size() >= 1
+        && data.reviewerName.size() <= 80
+        && data.revieweeUid is string
+        && isValidId(data.revieweeUid)
+        && data.revieweeId is number
+        && data.revieweeName is string
+        && data.revieweeName.size() >= 1
+        && data.revieweeName.size() <= 80
+        && data.rating is number
+        && data.rating >= 1
+        && data.rating <= 5
+        && data.tags is list
+        && data.tags.size() <= 6
+        && data.tags.hasOnly(['On time', 'As described', 'Friendly', 'Fair price'])
+        && data.comment is string
+        && data.comment.size() <= 300
+        && data.createdAt is timestamp;
+    }
+
+    function isValidReport(data, reportId) {
+      return data.keys().hasAll([
+          'id',
+          'legacyId',
+          'listingId',
+          'listingDocId',
+          'listingTitle',
+          'sellerUid',
+          'sellerId',
+          'sellerName',
+          'reporterUid',
+          'reporterId',
+          'reporterName',
+          'reporterEmail',
+          'reason',
+          'details',
+          'status',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'legacyId',
+          'listingId',
+          'listingDocId',
+          'listingTitle',
+          'listingImage',
+          'sellerUid',
+          'sellerId',
+          'sellerName',
+          'reporterUid',
+          'reporterId',
+          'reporterName',
+          'reporterEmail',
+          'reason',
+          'details',
+          'status',
+          'adminNote',
+          'createdAt',
+          'resolvedAt'
+        ])
+        && data.id is string
+        && isValidId(data.id)
+        && data.id == reportId
+        && data.legacyId is number
+        && data.listingId is number
+        && data.listingDocId is string
+        && isValidId(data.listingDocId)
+        && data.listingTitle is string
+        && data.listingTitle.size() >= 1
+        && data.listingTitle.size() <= 120
+        && (!('listingImage' in data) || (data.listingImage is string && data.listingImage.size() <= 200000))
+        && data.sellerUid is string
+        && isValidId(data.sellerUid)
+        && data.sellerId is number
+        && data.sellerName is string
+        && data.sellerName.size() >= 1
+        && data.sellerName.size() <= 80
+        && data.reporterUid is string
+        && isValidId(data.reporterUid)
+        && data.reporterId is number
+        && data.reporterName is string
+        && data.reporterName.size() >= 1
+        && data.reporterName.size() <= 80
+        && data.reporterEmail is string
+        && data.reporterEmail.size() >= 5
+        && data.reporterEmail.size() <= 254
+        && data.reason in [
+          'Misleading or fake item',
+          'Inappropriate content',
+          'Scam or suspicious seller',
+          'Overpriced or duplicate post',
+          'Prohibited campus item',
+          'Other'
+        ]
+        && data.details is string
+        && data.details.size() <= 500
+        && data.status in ['pending', 'resolved', 'dismissed']
+        && (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 500))
+        && data.createdAt is timestamp
+        && (!('resolvedAt' in data) || data.resolvedAt is timestamp);
     }
 
     // --- Public Non-PII User Profiles ---
@@ -118,7 +618,7 @@ service cloud.firestore {
       allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
       allow list: if isSignedIn() && (existing().uid == request.auth.uid || isAdmin());
 
-      allow create: if (isDorsuEmail() || isAdmin())
+      allow create: if isMember()
         && isValidId(userId)
         && isOwner(userId)
         && isValidPublicProfile(incoming(), userId)
@@ -126,7 +626,7 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
-      allow update: if (isDorsuEmail() || isAdmin())
+      allow update: if isMember()
         && isValidId(userId)
         && isValidPublicProfile(incoming(), userId)
         && incoming().uid == existing().uid
@@ -154,46 +654,314 @@ service cloud.firestore {
       allow get: if isSignedIn()
         && isValidId(userId)
         && isValidId(docId)
-        && (isOwner(userId) || isAdmin());
+        && (isOwner(userId) || (docId == 'info' && isAdmin()));
 
       allow list: if isSignedIn() && (existing().uid == request.auth.uid || isAdmin());
 
-      allow create: if (isDorsuEmail() || isAdmin())
+      allow create: if isMember()
         && isValidId(userId)
         && isValidId(docId)
-        && docId == 'info'
         && isOwner(userId)
-        && isValidPrivateInfo(incoming(), userId)
-        && incoming().email == request.auth.token.email.lower()
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
-
-      allow update: if (isDorsuEmail() || isAdmin())
-        && isValidId(userId)
-        && isValidId(docId)
-        && docId == 'info'
-        && isValidPrivateInfo(incoming(), userId)
-        && incoming().uid == existing().uid
-        && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          (isOwner(userId)
+          (docId == 'info'
+            && isValidPrivateInfo(incoming(), userId)
             && incoming().email == request.auth.token.email.lower()
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'email',
-              'provider',
-              'updatedAt'
-            ]))
-          || isAdmin()
+            && incoming().createdAt == request.time) ||
+          (docId == 'favorites'
+            && isValidFavorites(incoming(), userId))
         );
 
-      allow delete: if isValidId(userId) && isValidId(docId) && isAdmin();
+      allow update: if isMember()
+        && isValidId(userId)
+        && isValidId(docId)
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && (
+          (docId == 'info'
+            && isValidPrivateInfo(incoming(), userId)
+            && incoming().createdAt == existing().createdAt
+            && (
+              (isOwner(userId)
+                && incoming().email == request.auth.token.email.lower()
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'email',
+                  'studentId',
+                  'provider',
+                  'updatedAt'
+                ]))
+              || isAdmin()
+            )) ||
+          (docId == 'favorites'
+            && isOwner(userId)
+            && isValidFavorites(incoming(), userId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'listingIds',
+              'updatedAt'
+            ]))
+        );
+
+      allow delete: if isValidId(userId) && isValidId(docId) && (isAdmin() || (docId == 'favorites' && isOwner(userId)));
     }
 
     // --- Trusted Admin Registry (read own only; client writes forbidden) ---
     match /admins/{adminId} {
       allow get: if isSignedIn() && isValidId(adminId) && request.auth.uid == adminId;
       allow list, create, update, delete: if false;
+    }
+
+    // --- Campus Marketplace Listings ---
+    match /listings/{listingId} {
+      allow get: if isMember()
+        && isValidId(listingId)
+        && (existing().approvalStatus == 'approved' || existing().sellerUid == request.auth.uid || isAdmin());
+
+      allow list: if isMember()
+        && (existing().approvalStatus == 'approved' || existing().sellerUid == request.auth.uid || isAdmin());
+
+      allow create: if isMember()
+        && isValidId(listingId)
+        && isValidListing(incoming(), listingId)
+        && incoming().sellerUid == request.auth.uid
+        && (
+          (isAdmin() && incoming().approvalStatus == 'approved') ||
+          (!isAdmin() && incoming().approvalStatus == 'pending')
+        )
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isMember()
+        && isValidId(listingId)
+        && isValidListing(incoming(), listingId)
+        && incoming().id == existing().id
+        && incoming().sellerUid == existing().sellerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().sellerUid == request.auth.uid
+            && incoming().approvalStatus == (existing().approvalStatus == 'declined' ? 'pending' : existing().approvalStatus)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title',
+              'description',
+              'price',
+              'category',
+              'condition',
+              'status',
+              'approvalStatus',
+              'meetupSpot',
+              'image',
+              'images',
+              'imageType',
+              'sellerName',
+              'sellerCourse',
+              'sellerYearLevel',
+              'updatedAt'
+            ]))
+        );
+
+      allow delete: if isMember()
+        && isValidId(listingId)
+        && (existing().sellerUid == request.auth.uid || isAdmin());
+    }
+
+    // --- Buyer/Seller Reservations ---
+    match /reservations/{reservationId} {
+      allow get: if isMember()
+        && isValidId(reservationId)
+        && (existing().buyerUid == request.auth.uid || existing().sellerUid == request.auth.uid || isAdmin());
+
+      allow list: if isMember()
+        && (existing().buyerUid == request.auth.uid || existing().sellerUid == request.auth.uid || isAdmin());
+
+      allow create: if isMember()
+        && isValidId(reservationId)
+        && isValidReservation(incoming(), reservationId)
+        && incoming().buyerUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/listings/$(incoming().listingDocId));
+
+      allow update: if isMember()
+        && isValidId(reservationId)
+        && isValidReservation(incoming(), reservationId)
+        && incoming().id == existing().id
+        && incoming().buyerUid == existing().buyerUid
+        && incoming().sellerUid == existing().sellerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().status in ['pending', 'accepted'] && (
+            (existing().buyerUid == request.auth.uid
+              && incoming().status == 'cancelled'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+            (existing().sellerUid == request.auth.uid
+              && incoming().status in ['accepted', 'declined', 'completed']
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+          ))
+        );
+
+      allow delete: if isValidId(reservationId) && isAdmin();
+    }
+
+    // --- Chats & Messages Subcollection (Master Gate) ---
+    match /chats/{chatId} {
+      allow get: if isMember()
+        && isValidId(chatId)
+        && (existing().buyerUid == request.auth.uid || existing().sellerUid == request.auth.uid || isAdmin());
+
+      allow list: if isMember()
+        && (existing().buyerUid == request.auth.uid || existing().sellerUid == request.auth.uid || isAdmin());
+
+      allow create: if isMember()
+        && isValidId(chatId)
+        && isValidChat(incoming(), chatId)
+        && incoming().buyerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/listings/$(incoming().listingDocId));
+
+      allow update: if isMember()
+        && isValidId(chatId)
+        && isValidChat(incoming(), chatId)
+        && incoming().id == existing().id
+        && incoming().buyerUid == existing().buyerUid
+        && incoming().sellerUid == existing().sellerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          ((existing().buyerUid == request.auth.uid || existing().sellerUid == request.auth.uid)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'lastMessage',
+              'lastMessageAt',
+              'listingStatus',
+              'updatedAt'
+            ]))
+        );
+
+      allow delete: if isValidId(chatId) && isAdmin();
+
+      match /messages/{messageId} {
+        allow get: if isMember()
+          && isValidId(chatId)
+          && isValidId(messageId)
+          && (
+            get(/databases/$(database)/documents/chats/$(chatId)).data.buyerUid == request.auth.uid ||
+            get(/databases/$(database)/documents/chats/$(chatId)).data.sellerUid == request.auth.uid ||
+            isAdmin()
+          );
+
+        allow list: if isMember()
+          && (
+            get(/databases/$(database)/documents/chats/$(chatId)).data.buyerUid == request.auth.uid ||
+            get(/databases/$(database)/documents/chats/$(chatId)).data.sellerUid == request.auth.uid ||
+            isAdmin()
+          );
+
+        allow create: if isMember()
+          && isValidId(chatId)
+          && isValidId(messageId)
+          && isValidChatMessage(incoming(), chatId, messageId)
+          && incoming().senderUid == request.auth.uid
+          && incoming().read == false
+          && incoming().createdAt == request.time
+          && (
+            get(/databases/$(database)/documents/chats/$(chatId)).data.buyerUid == request.auth.uid ||
+            get(/databases/$(database)/documents/chats/$(chatId)).data.sellerUid == request.auth.uid
+          );
+
+        allow update: if isMember()
+          && isValidId(chatId)
+          && isValidId(messageId)
+          && isValidChatMessage(incoming(), chatId, messageId)
+          && incoming().senderUid == existing().senderUid
+          && incoming().body == existing().body
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['read'])
+          && (
+            (existing().senderUid != request.auth.uid && (
+              get(/databases/$(database)/documents/chats/$(chatId)).data.buyerUid == request.auth.uid ||
+              get(/databases/$(database)/documents/chats/$(chatId)).data.sellerUid == request.auth.uid
+            )) ||
+            isAdmin()
+          );
+
+        allow delete: if isValidId(chatId) && isValidId(messageId) && isAdmin();
+      }
+    }
+
+    // --- Notifications ---
+    match /notifications/{notificationId} {
+      allow get: if isMember()
+        && isValidId(notificationId)
+        && (existing().userUid == request.auth.uid || isAdmin());
+
+      allow list: if isMember()
+        && (existing().userUid == request.auth.uid || isAdmin());
+
+      allow create: if isMember()
+        && isValidId(notificationId)
+        && isValidNotification(incoming(), notificationId)
+        && incoming().read == false
+        && incoming().createdAt == request.time;
+
+      allow update: if isMember()
+        && isValidId(notificationId)
+        && isValidNotification(incoming(), notificationId)
+        && incoming().userUid == existing().userUid
+        && incoming().createdAt == existing().createdAt
+        && (existing().userUid == request.auth.uid || isAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+
+      allow delete: if isMember()
+        && isValidId(notificationId)
+        && (existing().userUid == request.auth.uid || isAdmin());
+    }
+
+    // --- Reviews ---
+    match /reviews/{reviewId} {
+      allow get: if isMember() && isValidId(reviewId);
+      allow list: if isMember() && existing().rating >= 1 && existing().rating <= 5;
+
+      allow create: if isMember()
+        && isValidId(reviewId)
+        && isValidReview(incoming(), reviewId)
+        && incoming().reviewerUid == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isValidId(reviewId) && isAdmin();
+    }
+
+    // --- Listing Reports ---
+    match /reports/{reportId} {
+      allow get: if isMember()
+        && isValidId(reportId)
+        && (existing().reporterUid == request.auth.uid || isAdmin());
+
+      allow list: if isMember()
+        && (existing().reporterUid == request.auth.uid || isAdmin());
+
+      allow create: if isMember()
+        && isValidId(reportId)
+        && isValidReport(incoming(), reportId)
+        && incoming().reporterUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/listings/$(incoming().listingDocId));
+
+      allow update: if isAdmin()
+        && isValidId(reportId)
+        && isValidReport(incoming(), reportId)
+        && incoming().id == existing().id
+        && incoming().reporterUid == existing().reporterUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'resolvedAt', 'adminNote']);
+
+      allow delete: if isValidId(reportId) && isAdmin();
     }
   }
 }

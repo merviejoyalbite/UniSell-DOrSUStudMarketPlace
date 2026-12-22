@@ -1,9 +1,48 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
+import {
+  collection,
+  doc,
+  limit,
+  onSnapshot,
+  query,
+  where,
+  type Unsubscribe,
+} from 'firebase/firestore';
 import seedData from '../data/seed.json';
 import {
   auth,
+  cloudCreateChat,
+  cloudCreateListing,
+  cloudCreateNotification,
+  cloudCreateReport,
+  cloudCreateReservation,
+  cloudCreateReview,
+  cloudDeleteListing,
+  cloudMarkMessageRead,
+  cloudMarkNotificationRead,
+  cloudResolveReport,
+  cloudSaveFavorites,
+  cloudSeedSampleListings,
+  cloudSendMessage,
+  cloudUpdateListing,
+  cloudUpdateReservationStatus,
+  db as firestoreDb,
+  getCloudPrivateInfo,
+  getCloudUserProfile,
   googleProvider,
+  listCloudStudents,
+  makeDocId,
+  mapChatDoc,
+  mapChatMessageDoc,
+  mapListingDoc,
+  mapNotificationDoc,
+  mapReportDoc,
+  mapReservationDoc,
+  mapReviewDoc,
+  OperationType,
+  handleFirestoreError,
+  stableNumericId,
   studentGoogleProvider,
   syncGoogleUserProfile,
   VERIFIED_ADMIN_EMAILS,
@@ -34,6 +73,37 @@ import { isDorsuEmail, validatePassword } from '../utils/helpers';
 const DB_KEY = 'unisell.web.db.v1';
 const SESSION_KEY = 'unisell.session';
 const FAVORITES_KEY = 'unisell.favorites';
+const PENDING_SIGNUPS_KEY = 'unisell.pendingSignups.v1';
+
+interface PendingSignupProfile {
+  name: string;
+  email: string;
+  studentId: string;
+  course: string;
+  yearLevel: string;
+  createdAt: string;
+}
+
+function loadPendingSignups(): Record<string, PendingSignupProfile> {
+  try {
+    const raw = localStorage.getItem(PENDING_SIGNUPS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') return parsed as Record<string, PendingSignupProfile>;
+    }
+  } catch {
+    // ignore
+  }
+  return {};
+}
+
+function savePendingSignups(map: Record<string, PendingSignupProfile>) {
+  try {
+    localStorage.setItem(PENDING_SIGNUPS_KEY, JSON.stringify(map));
+  } catch {
+    // ignore
+  }
+}
 
 function toSafeUser(u: StoredUser): User {
   const { password: _password, ...safe } = u;
@@ -53,54 +123,7 @@ const ADMIN_ACCOUNT: StoredUser = {
   photo: null,
 };
 
-const PENDING_SEED_FLAG = 'unisell.admin.pendingSeeded.v1';
-
-const SEEDED_PENDING_LISTINGS: Listing[] = [
-  {
-    id: 101,
-    title: 'Casio fx-991CW Scientific Calculator (Almost New)',
-    description:
-      'Used only for one midterm week. Includes protective cover and original box. Meeting at IT Building Lobby.',
-    price: 950,
-    category: 'Gadgets',
-    condition: 'Used',
-    status: 'available',
-    approvalStatus: 'pending',
-    image: '/images/08-casio-fx-991ex-scientific-calculator.jpg',
-    images: ['/images/08-casio-fx-991ex-scientific-calculator.jpg'],
-    imageType: 'sample',
-    sellerId: 4,
-    sellerName: 'Carlo Mendoza',
-    sellerCourse: 'BSCS',
-    sellerYearLevel: '2nd Year',
-    meetupSpot: 'IT Building Lobby',
-    createdAt: new Date(Date.now() - 18 * 60_000).toISOString(),
-    updatedAt: new Date(Date.now() - 18 * 60_000).toISOString(),
-  },
-  {
-    id: 102,
-    title: 'DOrSU Nursing Scrubs (Large, Navy Blue)',
-    description:
-      'Clean navy blue nursing scrub set, size large. No tears or fading. Ready for campus pickup.',
-    price: 420,
-    category: 'Uniforms',
-    condition: 'Used',
-    status: 'available',
-    approvalStatus: 'pending',
-    image: '/images/02-dorsu-pe-uniform-medium.jpg',
-    images: ['/images/02-dorsu-pe-uniform-medium.jpg'],
-    imageType: 'sample',
-    sellerId: 1,
-    sellerName: 'Mika Santos',
-    sellerCourse: 'BSIT',
-    sellerYearLevel: '3rd Year',
-    meetupSpot: 'Nursing Building',
-    createdAt: new Date(Date.now() - 45 * 60_000).toISOString(),
-    updatedAt: new Date(Date.now() - 45 * 60_000).toISOString(),
-  },
-];
-
-function ensureSeedDefaults(db: SeedDatabase, forcePendingSeed = false): SeedDatabase {
+function ensureSeedDefaults(db: SeedDatabase): SeedDatabase {
   const hasAdmin = db.users.some((u) => u.email.toLowerCase() === ADMIN_ACCOUNT.email);
   const users = hasAdmin
     ? db.users.map((u) =>
@@ -110,32 +133,10 @@ function ensureSeedDefaults(db: SeedDatabase, forcePendingSeed = false): SeedDat
       )
     : [...db.users.map((u) => ({ ...u, role: u.role ?? ('student' as const) })), ADMIN_ACCOUNT];
 
-  let listings: Listing[] = db.listings.map((l) => ({
+  const listings: Listing[] = db.listings.map((l) => ({
     ...l,
     approvalStatus: l.approvalStatus ?? ('approved' as const),
   }));
-
-  let shouldSeedPending = forcePendingSeed;
-  if (!shouldSeedPending) {
-    try {
-      shouldSeedPending = localStorage.getItem(PENDING_SEED_FLAG) !== '1';
-    } catch {
-      shouldSeedPending = false;
-    }
-  }
-
-  if (shouldSeedPending) {
-    const existingIds = new Set(listings.map((l) => l.id));
-    const additions = SEEDED_PENDING_LISTINGS.filter((item) => !existingIds.has(item.id));
-    if (additions.length > 0) {
-      listings = [...additions, ...listings];
-    }
-    try {
-      localStorage.setItem(PENDING_SEED_FLAG, '1');
-    } catch {
-      // ignore
-    }
-  }
 
   const reports = Array.isArray(db.reports) ? db.reports : [];
 
@@ -175,6 +176,7 @@ function loadSessionUser(db: SeedDatabase): User | null {
     const raw = localStorage.getItem(SESSION_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as User;
+      if (parsed.uid) return parsed;
       const found = db.users.find((u) => u.id === parsed.id);
       return found ? toSafeUser(found) : null;
     }
@@ -186,6 +188,13 @@ function loadSessionUser(db: SeedDatabase): User | null {
 
 function nextId(items: { id: number }[]): number {
   return items.reduce((max, item) => Math.max(max, item.id), 0) + 1;
+}
+
+function mergeByDocId<T extends { docId?: string; id: number }>(a: T[], b: T[]): T[] {
+  const map = new Map<string, T>();
+  for (const item of a) map.set(item.docId ?? String(item.id), item);
+  for (const item of b) map.set(item.docId ?? String(item.id), item);
+  return Array.from(map.values());
 }
 
 export interface NewListingPayload {
@@ -210,6 +219,10 @@ interface StoreContextValue {
   openReportsCount: number;
   chatThreads: ChatThread[];
   userNotifications: AppNotification[];
+  isCloudConnected: boolean;
+  isCloudSession: boolean;
+  isSyncingCloud: boolean;
+  cloudReady: boolean;
 
   login: (
     email: string,
@@ -218,8 +231,11 @@ interface StoreContextValue {
   ) => { ok: true; user: User } | { ok: false; error: string };
   loginWithGoogle: (options?: {
     adminOnly?: boolean;
-    signupProfile?: { name: string; studentId: string; course: string; yearLevel: string };
-  }) => Promise<{ ok: true; user: User } | { ok: false; error: string; needsSignup?: boolean }>;
+    linkLocalAccount?: boolean;
+  }) => Promise<
+    | { ok: true; user: User }
+    | { ok: false; error: string; needsSignup?: boolean; email?: string }
+  >;
   signup: (input: {
     name: string;
     email: string;
@@ -227,11 +243,30 @@ interface StoreContextValue {
     course: string;
     yearLevel: string;
     studentId?: string;
-  }) => { ok: true; user: User } | { ok: false; error: string };
+  }) =>
+    | { ok: true; user: User }
+    | {
+        ok: false;
+        error: string;
+        alreadyRegistered?: boolean;
+        pendingGoogleSync?: boolean;
+        email?: string;
+      };
   logout: () => void;
   authReady: boolean;
-  updateProfile: (input: { name: string; course: string; yearLevel: string; photo?: string | null }) => { ok: true } | { ok: false; error: string };
-  changePassword: (currentPassword: string, newPassword: string) => { ok: true } | { ok: false; error: string };
+  refreshCloudStudents: () => Promise<void>;
+  seedSampleCatalog: () => Promise<{ ok: true; count: number } | { ok: false; error: string }>;
+
+  updateProfile: (input: {
+    name: string;
+    course: string;
+    yearLevel: string;
+    photo?: string | null;
+  }) => { ok: true } | { ok: false; error: string };
+  changePassword: (
+    currentPassword: string,
+    newPassword: string,
+  ) => { ok: true } | { ok: false; error: string };
   resetPassword: (
     email: string,
     studentId: string,
@@ -239,9 +274,17 @@ interface StoreContextValue {
   ) => { ok: true } | { ok: false; error: string };
 
   toggleFavorite: (listingId: number) => void;
-  createListing: (payload: NewListingPayload) => { ok: true; listing: Listing } | { ok: false; error: string };
-  updateListing: (id: number, payload: NewListingPayload) => { ok: true; listing: Listing } | { ok: false; error: string };
-  setListingStatus: (id: number, status: ListingStatus) => { ok: true } | { ok: false; error: string };
+  createListing: (
+    payload: NewListingPayload,
+  ) => { ok: true; listing: Listing } | { ok: false; error: string };
+  updateListing: (
+    id: number,
+    payload: NewListingPayload,
+  ) => { ok: true; listing: Listing } | { ok: false; error: string };
+  setListingStatus: (
+    id: number,
+    status: ListingStatus,
+  ) => { ok: true } | { ok: false; error: string };
   approveListing: (id: number) => { ok: true } | { ok: false; error: string };
   declineListing: (id: number, reason: string) => { ok: true } | { ok: false; error: string };
   deleteListing: (id: number) => { ok: true } | { ok: false; error: string };
@@ -261,8 +304,13 @@ interface StoreContextValue {
   markNotificationRead: (id: number) => void;
   markAllNotificationsRead: () => void;
 
-  getOrCreateChat: (listingId: number) => { ok: true; chat: Chat } | { ok: false; error: string };
-  sendMessage: (chatId: number, body: string) => { ok: true; message: ChatMessage } | { ok: false; error: string };
+  getOrCreateChat: (
+    listingId: number,
+  ) => { ok: true; chat: Chat } | { ok: false; error: string };
+  sendMessage: (
+    chatId: number,
+    body: string,
+  ) => { ok: true; message: ChatMessage } | { ok: false; error: string };
   markChatRead: (chatId: number) => void;
 
   submitReview: (input: {
@@ -290,25 +338,91 @@ interface StoreContextValue {
 const StoreContext = createContext<StoreContextValue | null>(null);
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
-  const [db, setDb] = useState<SeedDatabase>(() => loadDb());
+  const [localDb, setLocalDb] = useState<SeedDatabase>(() => loadDb());
   const [user, setUser] = useState<User | null>(() => loadSessionUser(loadDb()));
   const [favorites, setFavorites] = useState<number[]>(() => loadFavorites());
   const [authReady, setAuthReady] = useState(false);
+  const [firebaseUid, setFirebaseUid] = useState<string | null>(null);
+  const [cloudReady, setCloudReady] = useState(false);
 
+  // Live Firestore collections (used when authenticated with Firebase Auth)
+  const [cloudUsers, setCloudUsers] = useState<StoredUser[]>([]);
+  const [cloudListings, setCloudListings] = useState<Listing[]>([]);
+  const [cloudReservations, setCloudReservations] = useState<Reservation[]>([]);
+  const [cloudChats, setCloudChats] = useState<Chat[]>([]);
+  const [cloudChatMessages, setCloudChatMessages] = useState<Record<string, ChatMessage[]>>({});
+  const [cloudNotifications, setCloudNotifications] = useState<AppNotification[]>([]);
+  const [cloudReviews, setCloudReviews] = useState<Review[]>([]);
+  const [cloudReports, setCloudReports] = useState<ListingReport[]>([]);
+
+  const msgListenersRef = useRef<Map<string, Unsubscribe>>(new Map());
+  const pendingChatCreatesRef = useRef<Map<string, Promise<void>>>(new Map());
+  const googleLoginInFlightRef = useRef(false);
+  const userRef = useRef<User | null>(user);
+  userRef.current = user;
+
+  const persistSession = useCallback((u: User | null) => {
+    userRef.current = u;
+    setUser(u);
+    try {
+      if (u) localStorage.setItem(SESSION_KEY, JSON.stringify(u));
+      else localStorage.removeItem(SESSION_KEY);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  // Track Firebase Auth readiness and hydrate returning cloud users seamlessly on Web & Android
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, () => {
+    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+      setFirebaseUid(fbUser?.uid ?? null);
+      // Let active Google popup login finish its own validation & profile sync without racing
+      if (googleLoginInFlightRef.current) {
+        setAuthReady(true);
+        return;
+      }
+      if (fbUser && fbUser.email) {
+        const normalized = fbUser.email.trim().toLowerCase();
+        const isAdminEmail = VERIFIED_ADMIN_EMAILS.includes(normalized);
+        const alreadyMatchesSession = userRef.current?.uid === fbUser.uid;
+        // Unblock Firestore listeners immediately when the saved session matches so IndexedDB cache renders on refresh without delay
+        if (alreadyMatchesSession) {
+          setAuthReady(true);
+        }
+        try {
+          const profile = await getCloudUserProfile(fbUser.uid);
+          if (profile && !googleLoginInFlightRef.current) {
+            const priv = await getCloudPrivateInfo(fbUser.uid).catch(() => null);
+            const restored: User = {
+              id: stableNumericId(fbUser.uid),
+              uid: fbUser.uid,
+              name: profile.displayName,
+              email: priv?.email || normalized,
+              course: profile.course,
+              yearLevel: profile.yearLevel,
+              studentId: priv?.studentId,
+              role: isAdminEmail ? 'admin' : 'student',
+              photo: profile.photoURL ?? fbUser.photoURL ?? null,
+            };
+            persistSession(restored);
+          }
+        } catch {
+          // profile lookup skipped if rules reject
+        }
+      }
       setAuthReady(true);
     });
     return unsubscribe;
-  }, []);
+  }, [persistSession]);
 
+  // Persist local fallback DB (never overwrite with cloud data)
   useEffect(() => {
     try {
-      localStorage.setItem(DB_KEY, JSON.stringify(db));
+      localStorage.setItem(DB_KEY, JSON.stringify(localDb));
     } catch {
       // ignore quota errors
     }
-  }, [db]);
+  }, [localDb]);
 
   useEffect(() => {
     try {
@@ -318,17 +432,279 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
   }, [favorites]);
 
-  const persistSession = (u: User | null) => {
-    setUser(u);
-    try {
-      if (u) localStorage.setItem(SESSION_KEY, JSON.stringify(u));
-      else localStorage.removeItem(SESSION_KEY);
-    } catch {
-      // ignore
-    }
-  };
+  const isCloudSession = Boolean(user?.uid);
+  const isCloudConnected = Boolean(authReady && firebaseUid && user?.uid && user.uid === firebaseUid);
+  const isSyncingCloud = Boolean(user?.uid && (!authReady || (isCloudConnected && !cloudReady)));
 
-  const pushNotification = useCallback(
+  const refreshCloudStudents = useCallback(async () => {
+    if (!isCloudConnected || user?.role !== 'admin') return;
+    try {
+      const students = await listCloudStudents();
+      setCloudUsers(students);
+    } catch {
+      // structured error already logged
+    }
+  }, [isCloudConnected, user?.role]);
+
+  // Real-time Firestore listeners so Web, Android PWA, and Admin Portal stay 100% synced
+  useEffect(() => {
+    if (!isCloudConnected || !firebaseUid) {
+      setCloudReady(false);
+      return;
+    }
+
+    const isAdmin = user?.role === 'admin';
+    const unsubs: Unsubscribe[] = [];
+    let listingsPartA: Listing[] = [];
+    let listingsPartB: Listing[] = [];
+    let resPartA: Reservation[] = [];
+    let resPartB: Reservation[] = [];
+    let chatsPartA: Chat[] = [];
+    let chatsPartB: Chat[] = [];
+
+    const onErr = (path: string) => (error: unknown) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch {
+        // logged cleanly; avoid crashing UI tree
+      }
+    };
+
+    if (isAdmin) {
+      unsubs.push(
+        onSnapshot(
+          query(collection(firestoreDb, 'listings'), limit(200)),
+          (snap) => {
+            setCloudListings(snap.docs.map((d) => mapListingDoc(d.id, d.data())));
+            setCloudReady(true);
+          },
+          onErr('listings'),
+        ),
+      );
+      unsubs.push(
+        onSnapshot(
+          query(collection(firestoreDb, 'reservations'), limit(200)),
+          (snap) => setCloudReservations(snap.docs.map((d) => mapReservationDoc(d.id, d.data()))),
+          onErr('reservations'),
+        ),
+      );
+      unsubs.push(
+        onSnapshot(
+          query(collection(firestoreDb, 'chats'), limit(200)),
+          (snap) => setCloudChats(snap.docs.map((d) => mapChatDoc(d.id, d.data()))),
+          onErr('chats'),
+        ),
+      );
+      unsubs.push(
+        onSnapshot(
+          query(collection(firestoreDb, 'reports'), limit(200)),
+          (snap) => setCloudReports(snap.docs.map((d) => mapReportDoc(d.id, d.data()))),
+          onErr('reports'),
+        ),
+      );
+      unsubs.push(
+        onSnapshot(
+          query(collection(firestoreDb, 'userProfiles'), limit(200)),
+          () => {
+            void refreshCloudStudents();
+          },
+          onErr('userProfiles'),
+        ),
+      );
+    } else {
+      unsubs.push(
+        onSnapshot(
+          query(collection(firestoreDb, 'listings'), where('approvalStatus', '==', 'approved'), limit(150)),
+          (snap) => {
+            listingsPartA = snap.docs.map((d) => mapListingDoc(d.id, d.data()));
+            setCloudListings(mergeByDocId(listingsPartA, listingsPartB));
+            setCloudReady(true);
+          },
+          onErr('listings'),
+        ),
+      );
+      unsubs.push(
+        onSnapshot(
+          query(collection(firestoreDb, 'listings'), where('sellerUid', '==', firebaseUid), limit(100)),
+          (snap) => {
+            listingsPartB = snap.docs.map((d) => mapListingDoc(d.id, d.data()));
+            setCloudListings(mergeByDocId(listingsPartA, listingsPartB));
+          },
+          onErr('listings'),
+        ),
+      );
+      unsubs.push(
+        onSnapshot(
+          query(collection(firestoreDb, 'reservations'), where('buyerUid', '==', firebaseUid), limit(100)),
+          (snap) => {
+            resPartA = snap.docs.map((d) => mapReservationDoc(d.id, d.data()));
+            setCloudReservations(mergeByDocId(resPartA, resPartB));
+          },
+          onErr('reservations'),
+        ),
+      );
+      unsubs.push(
+        onSnapshot(
+          query(collection(firestoreDb, 'reservations'), where('sellerUid', '==', firebaseUid), limit(100)),
+          (snap) => {
+            resPartB = snap.docs.map((d) => mapReservationDoc(d.id, d.data()));
+            setCloudReservations(mergeByDocId(resPartA, resPartB));
+          },
+          onErr('reservations'),
+        ),
+      );
+      unsubs.push(
+        onSnapshot(
+          query(collection(firestoreDb, 'chats'), where('buyerUid', '==', firebaseUid), limit(50)),
+          (snap) => {
+            chatsPartA = snap.docs.map((d) => mapChatDoc(d.id, d.data()));
+            setCloudChats(mergeByDocId(chatsPartA, chatsPartB));
+          },
+          onErr('chats'),
+        ),
+      );
+      unsubs.push(
+        onSnapshot(
+          query(collection(firestoreDb, 'chats'), where('sellerUid', '==', firebaseUid), limit(50)),
+          (snap) => {
+            chatsPartB = snap.docs.map((d) => mapChatDoc(d.id, d.data()));
+            setCloudChats(mergeByDocId(chatsPartA, chatsPartB));
+          },
+          onErr('chats'),
+        ),
+      );
+      unsubs.push(
+        onSnapshot(
+          query(collection(firestoreDb, 'reports'), where('reporterUid', '==', firebaseUid), limit(50)),
+          (snap) => setCloudReports(snap.docs.map((d) => mapReportDoc(d.id, d.data()))),
+          onErr('reports'),
+        ),
+      );
+    }
+
+    unsubs.push(
+      onSnapshot(
+        query(collection(firestoreDb, 'notifications'), where('userUid', '==', firebaseUid), limit(100)),
+        (snap) => setCloudNotifications(snap.docs.map((d) => mapNotificationDoc(d.id, d.data()))),
+        onErr('notifications'),
+      ),
+    );
+    unsubs.push(
+      onSnapshot(
+        query(collection(firestoreDb, 'reviews'), where('rating', '>=', 1), limit(150)),
+        (snap) => setCloudReviews(snap.docs.map((d) => mapReviewDoc(d.id, d.data()))),
+        onErr('reviews'),
+      ),
+    );
+    unsubs.push(
+      onSnapshot(
+        doc(firestoreDb, 'users', firebaseUid, 'private', 'favorites'),
+        (snap) => {
+          if (snap.exists()) {
+            const raw = snap.data()?.listingIds;
+            if (Array.isArray(raw)) {
+              const ids = raw.filter((n): n is number => typeof n === 'number' && Number.isFinite(n));
+              setFavorites(ids);
+            }
+          }
+        },
+        onErr(`users/${firebaseUid}/private/favorites`),
+      ),
+    );
+
+    const activeMsgListeners = msgListenersRef.current;
+
+    return () => {
+      for (const unsub of unsubs) unsub();
+      for (const unsub of activeMsgListeners.values()) unsub();
+      activeMsgListeners.clear();
+      setCloudChatMessages({});
+    };
+  }, [isCloudConnected, firebaseUid, user?.role, refreshCloudStudents]);
+
+  // Subscribe to messages for the user's active chats (bounded to 15 most recent)
+  useEffect(() => {
+    if (!isCloudConnected || !firebaseUid) return;
+    const recent = [...cloudChats]
+      .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
+      .slice(0, 15);
+    const wantedIds = new Set(recent.map((c) => c.docId).filter((id): id is string => Boolean(id)));
+    const listeners = msgListenersRef.current;
+
+    for (const [chatDocId, unsub] of listeners.entries()) {
+      if (!wantedIds.has(chatDocId)) {
+        unsub();
+        listeners.delete(chatDocId);
+      }
+    }
+
+    for (const chatDocId of wantedIds) {
+      if (listeners.has(chatDocId)) continue;
+      const unsub = onSnapshot(
+        query(collection(firestoreDb, 'chats', chatDocId, 'messages'), limit(100)),
+        (snap) => {
+          const rows = snap.docs.map((d) => mapChatMessageDoc(d.id, d.data()));
+          setCloudChatMessages((prev) => ({ ...prev, [chatDocId]: rows }));
+        },
+        (error) => {
+          try {
+            handleFirestoreError(error, OperationType.LIST, `chats/${chatDocId}/messages`);
+          } catch {
+            // logged cleanly
+          }
+        },
+      );
+      listeners.set(chatDocId, unsub);
+    }
+  }, [isCloudConnected, firebaseUid, cloudChats]);
+
+  // Active DB exposed to all pages: live Firestore when connected.
+  // NEVER fall back to old seed demo items for a cloud account during refresh hydration.
+  const db: SeedDatabase = useMemo(() => {
+    if (!isCloudConnected) {
+      if (isCloudSession) {
+        return {
+          users: user ? [{ ...user, password: '' }] : [],
+          categories: localDb.categories,
+          listings: [],
+          reservations: [],
+          notifications: [],
+          reviews: [],
+          chats: [],
+          chatMessages: [],
+          reports: [],
+        };
+      }
+      return localDb;
+    }
+    const flattenedMessages = Object.values(cloudChatMessages).flat();
+    return {
+      users: cloudUsers.length > 0 ? cloudUsers : user ? [{ ...user, password: '' }] : [],
+      categories: localDb.categories,
+      listings: cloudListings,
+      reservations: cloudReservations,
+      notifications: cloudNotifications,
+      reviews: cloudReviews,
+      chats: cloudChats,
+      chatMessages: flattenedMessages,
+      reports: cloudReports,
+    };
+  }, [
+    isCloudConnected,
+    isCloudSession,
+    localDb,
+    cloudUsers,
+    cloudListings,
+    cloudReservations,
+    cloudNotifications,
+    cloudReviews,
+    cloudChats,
+    cloudChatMessages,
+    cloudReports,
+    user,
+  ]);
+
+  const pushLocalNotification = useCallback(
     (
       draft: SeedDatabase,
       payload: {
@@ -358,14 +734,58 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
+  const sendCloudNotification = useCallback(
+    (payload: {
+      userUid: string;
+      userId: number;
+      title: string;
+      detail: string;
+      tone: NotificationTone;
+      target: NotificationTarget;
+      listingId?: number | null;
+      reservationId?: number | null;
+    }) => {
+      if (!isCloudConnected) return;
+      const docId = makeDocId('ntf');
+      const n: AppNotification = {
+        id: stableNumericId(docId),
+        docId,
+        userId: payload.userId,
+        userUid: payload.userUid,
+        title: payload.title,
+        detail: payload.detail,
+        tone: payload.tone,
+        target: payload.target,
+        listingId: payload.listingId ?? null,
+        reservationId: payload.reservationId ?? null,
+        createdAt: new Date().toISOString(),
+        read: false,
+      };
+      void cloudCreateNotification(n).catch(() => {});
+    },
+    [isCloudConnected],
+  );
+
   const login: StoreContextValue['login'] = (email, password, options) => {
     const normalized = email.trim().toLowerCase();
     if (!isDorsuEmail(normalized)) {
       return { ok: false, error: 'Use your official @dorsu.edu.ph email.' };
     }
-    const found = db.users.find((u) => u.email.toLowerCase() === normalized);
-    if (!found || found.password !== password) {
-      return { ok: false, error: 'Incorrect email or password.' };
+    const found = localDb.users.find((u) => u.email.toLowerCase() === normalized);
+    if (!found) {
+      return {
+        ok: false,
+        error:
+          'No local password found for this email. If you already registered with Google, tap Log in with Google below.',
+      };
+    }
+    if (found.password !== password) {
+      return {
+        ok: false,
+        error: found.password
+          ? 'Incorrect email or password.'
+          : 'This account signs in with Google. Tap Log in with Google below.',
+      };
     }
     if (options?.studentOnly && found.role === 'admin') {
       return {
@@ -387,14 +807,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!cleanedId) {
       return { ok: false, error: 'Enter your student ID number.' };
     }
-    if (db.users.some((u) => u.email.toLowerCase() === normalized)) {
-      return { ok: false, error: 'An account with this email already exists.' };
+    const pendingMap = loadPendingSignups();
+    if (localDb.users.some((u) => u.email.toLowerCase() === normalized)) {
+      const pendingGoogleSync = Boolean(pendingMap[normalized]);
+      return {
+        ok: false,
+        alreadyRegistered: true,
+        pendingGoogleSync,
+        email: normalized,
+        error: pendingGoogleSync
+          ? 'This email is already registered. Tap Log in with Google to finish syncing your account.'
+          : 'This email is already registered. You can sign in directly with Google.',
+      };
     }
-    if (db.users.some((u) => (u.studentId ?? '').trim().toUpperCase() === cleanedId)) {
+    if (localDb.users.some((u) => (u.studentId ?? '').trim().toUpperCase() === cleanedId)) {
       return { ok: false, error: 'This student ID number is already registered.' };
     }
     const newUser: StoredUser = {
-      id: nextId(db.users),
+      id: nextId(localDb.users),
       name: input.name.trim(),
       email: normalized,
       password: input.password,
@@ -404,12 +834,25 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       role: 'student',
       photo: null,
     };
-    setDb((prev) => ({ ...prev, users: [...prev.users, newUser] }));
+    setLocalDb((prev) => ({ ...prev, users: [...prev.users, newUser] }));
+
+    // Save pending registration so Google Sign-In on Log In writes it straight to Firestore
+    pendingMap[normalized] = {
+      name: newUser.name,
+      email: normalized,
+      studentId: cleanedId,
+      course: newUser.course,
+      yearLevel: newUser.yearLevel,
+      createdAt: new Date().toISOString(),
+    };
+    savePendingSignups(pendingMap);
+
     const safe = toSafeUser(newUser);
     return { ok: true, user: safe };
   };
 
   const loginWithGoogle: StoreContextValue['loginWithGoogle'] = async (options) => {
+    googleLoginInFlightRef.current = true;
     try {
       const provider = options?.adminOnly ? googleProvider : studentGoogleProvider;
       const cred = await signInWithPopup(auth, provider);
@@ -438,99 +881,113 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         };
       }
 
-      const existing = db.users.find((u) => u.email.toLowerCase() === normalized);
+      // Check Firestore on the SERVER first so already-registered students always sign in seamlessly on Web & Android
+      let cloudProfile: Awaited<ReturnType<typeof getCloudUserProfile>> = null;
+      let cloudCheckFailed = false;
+      try {
+        cloudProfile = await getCloudUserProfile(fbUser.uid, { serverFirst: true });
+      } catch {
+        cloudCheckFailed = true;
+      }
 
-      if (!options?.adminOnly && !existing && !options?.signupProfile) {
+      const cloudPrivate = cloudProfile
+        ? await getCloudPrivateInfo(fbUser.uid, { serverFirst: true }).catch(() => null)
+        : null;
+
+      const pendingMap = loadPendingSignups();
+      const pending = pendingMap[normalized];
+      const localExisting = localDb.users.find((u) => u.email.toLowerCase() === normalized);
+
+      // Don't falsely ask an already-registered student to sign up if the server check had a network error
+      if (!options?.adminOnly && cloudCheckFailed && !pending && !localExisting && !options?.linkLocalAccount) {
+        await signOut(auth).catch(() => {});
+        return {
+          ok: false,
+          error: 'Could not verify your account right now. Please check your connection and try again.',
+        };
+      }
+
+      // First-time student MUST create an account first before logging in with Google
+      if (!options?.adminOnly && !cloudProfile && !pending && !localExisting && !options?.linkLocalAccount) {
         await signOut(auth).catch(() => {});
         return {
           ok: false,
           needsSignup: true,
+          email: normalized,
           error:
-            'No student account found for this email. Please sign up with your information first before signing in with Google.',
+            'No UniSell account found for this email yet. Create an account first, then log in with Google.',
         };
       }
 
-      const signupProfile = options?.signupProfile;
-      const cleanedSignupId = signupProfile?.studentId.trim().toUpperCase();
+      const role: 'student' | 'admin' = options?.adminOnly && isAdminEmail ? 'admin' : 'student';
+      const displayName =
+        pending?.name ||
+        cloudProfile?.displayName ||
+        localExisting?.name ||
+        fbUser.displayName?.trim() ||
+        normalized.split('@')[0];
+      const course =
+        pending?.course ||
+        cloudProfile?.course ||
+        localExisting?.course ||
+        (role === 'admin' ? 'OSA' : 'BSIT');
+      const yearLevel =
+        pending?.yearLevel ||
+        cloudProfile?.yearLevel ||
+        localExisting?.yearLevel ||
+        (role === 'admin' ? 'Admin' : '1st Year');
+      const studentId =
+        pending?.studentId ||
+        cloudPrivate?.studentId ||
+        localExisting?.studentId ||
+        (role === 'admin' ? 'ADMIN-01' : undefined);
+      const photo = fbUser.photoURL ?? cloudProfile?.photoURL ?? localExisting?.photo ?? null;
 
-      if (signupProfile && cleanedSignupId) {
-        const duplicateIdOwner = db.users.find(
-          (u) =>
-            (u.studentId ?? '').trim().toUpperCase() === cleanedSignupId &&
-            u.email.toLowerCase() !== normalized,
-        );
-        if (duplicateIdOwner) {
-          await signOut(auth).catch(() => {});
+      // Save/sync profile to Firestore (uses updateDoc for existing profiles and skips no-op writes)
+      await syncGoogleUserProfile(fbUser, {
+        displayName,
+        course,
+        yearLevel,
+        studentId,
+      });
+
+      if (pending) {
+        delete pendingMap[normalized];
+        savePendingSignups(pendingMap);
+      }
+
+      const safe: User = {
+        id: stableNumericId(fbUser.uid),
+        uid: fbUser.uid,
+        name: displayName,
+        email: normalized,
+        course,
+        yearLevel,
+        studentId,
+        role,
+        photo,
+      };
+
+      // Also mirror into local users list for smooth offline viewing
+      setLocalDb((prev) => {
+        const exists = prev.users.some((u) => u.email.toLowerCase() === normalized);
+        if (exists) {
           return {
-            ok: false,
-            error: 'This student ID number is already registered.',
+            ...prev,
+            users: prev.users.map((u) =>
+              u.email.toLowerCase() === normalized
+                ? { ...u, name: displayName, course, yearLevel, studentId, uid: fbUser.uid, photo, role }
+                : u,
+            ),
           };
         }
-      }
-
-      const role: 'student' | 'admin' =
-        options?.adminOnly && (existing?.role === 'admin' || isAdminEmail) ? 'admin' : 'student';
-      const displayName =
-        signupProfile?.name.trim() ||
-        fbUser.displayName?.trim() ||
-        existing?.name ||
-        normalized.split('@')[0];
-      const course = signupProfile?.course || existing?.course || (role === 'admin' ? 'ADMIN' : 'BSIT');
-      const yearLevel =
-        signupProfile?.yearLevel || existing?.yearLevel || (role === 'admin' ? 'Staff' : '1st Year');
-      const photo = fbUser.photoURL ?? existing?.photo ?? null;
-
-      let targetUser: StoredUser;
-      if (existing) {
-        targetUser = {
-          ...existing,
-          name: signupProfile?.name.trim() || existing.name || displayName,
-          course: signupProfile?.course || existing.course,
-          yearLevel: signupProfile?.yearLevel || existing.yearLevel,
-          studentId: cleanedSignupId || existing.studentId,
-          role,
-          photo,
-        };
-        setDb((prev) => ({
+        return {
           ...prev,
-          users: prev.users.map((u) => (u.id === existing.id ? targetUser : u)),
-        }));
-      } else {
-        targetUser = {
-          id: nextId(db.users),
-          name: displayName,
-          email: normalized,
-          password: '',
-          course,
-          yearLevel,
-          studentId:
-            role === 'admin'
-              ? 'ADMIN-001'
-              : cleanedSignupId || `2026-${String(Math.floor(1000 + Math.random() * 8999))}`,
-          role,
-          photo,
+          users: [...prev.users, { ...safe, password: '' }],
         };
-        setDb((prev) => ({
-          ...prev,
-          users: [...prev.users, targetUser],
-        }));
-      }
+      });
 
-      const safe = toSafeUser(targetUser);
-
-      // Sync split public/private profile records to Firestore (errors logged as structured JSON)
-      try {
-        await syncGoogleUserProfile(fbUser, { course, yearLevel });
-      } catch {
-        // Structured error already logged by handleFirestoreError
-      }
-
-      if (signupProfile) {
-        // Account created from Sign Up page: redirect to Log In screen instead of opening dashboard
-        await signOut(auth).catch(() => {});
-        return { ok: true, user: safe };
-      }
-
+      setFirebaseUid(fbUser.uid);
       persistSession(safe);
       return { ok: true, user: safe };
     } catch (err: unknown) {
@@ -545,12 +1002,37 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: 'This domain is not yet authorized in Firebase Authentication.' };
       }
       return { ok: false, error: 'Could not sign in with Google. Please try again.' };
+    } finally {
+      googleLoginInFlightRef.current = false;
     }
   };
 
   const logout = () => {
+    setFirebaseUid(null);
+    setCloudReady(false);
+    setCloudUsers([]);
+    setCloudListings([]);
+    setCloudReservations([]);
+    setCloudChats([]);
+    setCloudChatMessages({});
+    setCloudNotifications([]);
+    setCloudReviews([]);
+    setCloudReports([]);
     persistSession(null);
     void signOut(auth).catch(() => {});
+  };
+
+  const seedSampleCatalog: StoreContextValue['seedSampleCatalog'] = async () => {
+    if (!isCloudConnected || !user?.uid || user.role !== 'admin') {
+      return { ok: false, error: 'Sign in as admin with Google to load sample listings.' };
+    }
+    try {
+      const samples = (structuredClone(seedData) as SeedDatabase).listings;
+      const count = await cloudSeedSampleListings(user.uid, user.id, samples);
+      return { ok: true, count };
+    } catch {
+      return { ok: false, error: 'Could not load sample listings.' };
+    }
   };
 
   const updateProfile: StoreContextValue['updateProfile'] = (input) => {
@@ -562,37 +1044,51 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       yearLevel: input.yearLevel,
       photo: input.photo === undefined ? user.photo : input.photo,
     };
-    setDb((prev) => ({
-      ...prev,
-      users: prev.users.map((u) =>
-        u.id === user.id ? { ...u, ...updatedUser } : u,
-      ),
-      listings: prev.listings.map((l) =>
-        l.sellerId === user.id
-          ? {
-              ...l,
-              sellerName: updatedUser.name,
-              sellerCourse: updatedUser.course,
-              sellerYearLevel: updatedUser.yearLevel,
-            }
-          : l,
-      ),
-    }));
+    if (isCloudConnected && auth.currentUser) {
+      void syncGoogleUserProfile(auth.currentUser, {
+        displayName: updatedUser.name,
+        course: updatedUser.course,
+        yearLevel: updatedUser.yearLevel,
+        studentId: updatedUser.studentId,
+      }).catch(() => {});
+      for (const l of cloudListings) {
+        if (l.sellerUid === user.uid && l.docId) {
+          void cloudUpdateListing(l.docId, {
+            sellerName: updatedUser.name,
+            sellerCourse: updatedUser.course,
+            sellerYearLevel: updatedUser.yearLevel,
+          }).catch(() => {});
+        }
+      }
+    } else {
+      setLocalDb((prev) => ({
+        ...prev,
+        users: prev.users.map((u) => (u.id === user.id ? { ...u, ...updatedUser } : u)),
+        listings: prev.listings.map((l) =>
+          l.sellerId === user.id
+            ? {
+                ...l,
+                sellerName: updatedUser.name,
+                sellerCourse: updatedUser.course,
+                sellerYearLevel: updatedUser.yearLevel,
+              }
+            : l,
+        ),
+      }));
+    }
     persistSession(updatedUser);
     return { ok: true };
   };
 
   const changePassword: StoreContextValue['changePassword'] = (currentPassword, newPassword) => {
     if (!user) return { ok: false, error: 'Sign in required.' };
-    const found = db.users.find((u) => u.id === user.id);
+    const found = localDb.users.find((u) => u.email.toLowerCase() === user.email.toLowerCase());
     if (!found || found.password !== currentPassword) {
       return { ok: false, error: 'Current password is incorrect.' };
     }
-    setDb((prev) => ({
+    setLocalDb((prev) => ({
       ...prev,
-      users: prev.users.map((u) =>
-        u.id === user.id ? { ...u, password: newPassword } : u,
-      ),
+      users: prev.users.map((u) => (u.id === found.id ? { ...u, password: newPassword } : u)),
     }));
     return { ok: true };
   };
@@ -603,7 +1099,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!isDorsuEmail(normalized)) {
       return { ok: false, error: 'Use your official @dorsu.edu.ph email.' };
     }
-    const found = db.users.find(
+    const found = localDb.users.find(
       (u) =>
         u.role !== 'admin' &&
         u.email.toLowerCase() === normalized &&
@@ -616,30 +1112,35 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       };
     }
     const pwErr = validatePassword(newPassword);
-    if (pwErr) {
-      return { ok: false, error: pwErr };
-    }
-    setDb((prev) => ({
+    if (pwErr) return { ok: false, error: pwErr };
+    setLocalDb((prev) => ({
       ...prev,
-      users: prev.users.map((u) =>
-        u.id === found.id ? { ...u, password: newPassword } : u,
-      ),
+      users: prev.users.map((u) => (u.id === found.id ? { ...u, password: newPassword } : u)),
     }));
     return { ok: true };
   };
 
   const toggleFavorite = (listingId: number) => {
-    setFavorites((prev) =>
-      prev.includes(listingId) ? prev.filter((id) => id !== listingId) : [...prev, listingId],
-    );
+    setFavorites((prev) => {
+      const next = prev.includes(listingId)
+        ? prev.filter((id) => id !== listingId)
+        : [...prev, listingId];
+      if (isCloudConnected && user?.uid) {
+        void cloudSaveFavorites(user.uid, next).catch(() => {});
+      }
+      return next;
+    });
   };
 
   const createListing: StoreContextValue['createListing'] = (payload) => {
     if (!user) return { ok: false, error: 'Sign in to post a listing.' };
     const now = new Date().toISOString();
     const isAdmin = user.role === 'admin';
+    const docId = isCloudConnected ? makeDocId('lst') : undefined;
+    const numericId = docId ? stableNumericId(docId) : nextId(localDb.listings);
     const created: Listing = {
-      id: nextId(db.listings),
+      id: numericId,
+      docId,
       title: payload.title.trim(),
       description: payload.description.trim(),
       price: Math.round(payload.price),
@@ -652,6 +1153,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       imageSources: payload.imageSources,
       imageType: payload.imageType ?? null,
       sellerId: user.id,
+      sellerUid: user.uid,
       sellerName: user.name,
       sellerCourse: user.course,
       sellerYearLevel: user.yearLevel,
@@ -659,27 +1161,33 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       createdAt: now,
       updatedAt: now,
     };
-    setDb((prev) => {
-      let notifications = prev.notifications;
-      if (!isAdmin) {
-        const admins = prev.users.filter((u) => u.role === 'admin');
-        for (const admin of admins) {
-          notifications = pushNotification({ ...prev, notifications }, {
-            userId: admin.id,
-            title: 'New listing awaiting approval',
-            detail: `${user.name} submitted “${created.title}” for review.`,
-            tone: 'amber',
-            target: 'admin',
-            listingId: created.id,
-          });
+
+    if (isCloudConnected) {
+      setCloudListings((prev) => [created, ...prev]);
+      void cloudCreateListing(created).catch(() => {});
+    } else {
+      setLocalDb((prev) => {
+        let notifications = prev.notifications;
+        if (!isAdmin) {
+          const admins = prev.users.filter((u) => u.role === 'admin');
+          for (const admin of admins) {
+            notifications = pushLocalNotification({ ...prev, notifications }, {
+              userId: admin.id,
+              title: 'New listing awaiting approval',
+              detail: `${user.name} submitted “${created.title}” for review.`,
+              tone: 'amber',
+              target: 'admin',
+              listingId: created.id,
+            });
+          }
         }
-      }
-      return {
-        ...prev,
-        listings: [created, ...prev.listings],
-        notifications,
-      };
-    });
+        return {
+          ...prev,
+          listings: [created, ...prev.listings],
+          notifications,
+        };
+      });
+    }
     return { ok: true, listing: created };
   };
 
@@ -707,27 +1215,44 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       declineReason: resubmitting ? undefined : existing.declineReason,
       updatedAt: new Date().toISOString(),
     };
-    setDb((prev) => {
-      let notifications = prev.notifications;
-      if (resubmitting) {
-        const admins = prev.users.filter((u) => u.role === 'admin');
-        for (const admin of admins) {
-          notifications = pushNotification({ ...prev, notifications }, {
-            userId: admin.id,
-            title: 'Listing resubmitted for approval',
-            detail: `${user.name} updated “${updated.title}” and resubmitted it.`,
-            tone: 'amber',
-            target: 'admin',
-            listingId: updated.id,
-          });
+
+    if (isCloudConnected && existing.docId) {
+      setCloudListings((prev) => prev.map((l) => (l.id === id ? updated : l)));
+      void cloudUpdateListing(existing.docId, {
+        title: updated.title,
+        description: updated.description,
+        price: updated.price,
+        category: updated.category,
+        condition: updated.condition,
+        meetupSpot: updated.meetupSpot,
+        image: updated.image,
+        images: updated.images,
+        imageType: updated.imageType,
+        approvalStatus: updated.approvalStatus,
+      }).catch(() => {});
+    } else {
+      setLocalDb((prev) => {
+        let notifications = prev.notifications;
+        if (resubmitting) {
+          const admins = prev.users.filter((u) => u.role === 'admin');
+          for (const admin of admins) {
+            notifications = pushLocalNotification({ ...prev, notifications }, {
+              userId: admin.id,
+              title: 'Listing resubmitted for approval',
+              detail: `${user.name} updated “${updated.title}” and resubmitted it.`,
+              tone: 'amber',
+              target: 'admin',
+              listingId: updated.id,
+            });
+          }
         }
-      }
-      return {
-        ...prev,
-        listings: prev.listings.map((l) => (l.id === id ? updated : l)),
-        notifications,
-      };
-    });
+        return {
+          ...prev,
+          listings: prev.listings.map((l) => (l.id === id ? updated : l)),
+          notifications,
+        };
+      });
+    }
     return { ok: true, listing: updated };
   };
 
@@ -738,29 +1263,49 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const existing = db.listings.find((l) => l.id === id);
     if (!existing) return { ok: false, error: 'Listing not found.' };
     const now = new Date().toISOString();
-    setDb((prev) => ({
-      ...prev,
-      listings: prev.listings.map((l) =>
-        l.id === id
-          ? {
-              ...l,
-              approvalStatus: 'approved',
-              declineReason: undefined,
-              reviewedAt: now,
-              reviewedBy: user.name,
-              updatedAt: now,
-            }
-          : l,
-      ),
-      notifications: pushNotification(prev, {
-        userId: existing.sellerId,
-        title: 'Listing approved',
-        detail: `Your post “${existing.title}” is now live on the UniSell marketplace.`,
-        tone: 'green',
-        target: 'listing',
-        listingId: id,
-      }),
-    }));
+
+    if (isCloudConnected && existing.docId) {
+      setCloudListings((prev) =>
+        prev.map((l) =>
+          l.id === id
+            ? { ...l, approvalStatus: 'approved', declineReason: undefined, reviewedAt: now, reviewedBy: user.name, updatedAt: now }
+            : l,
+        ),
+      );
+      void cloudUpdateListing(existing.docId, {
+        approvalStatus: 'approved',
+        declineReason: '',
+        reviewedBy: user.name,
+      }).catch(() => {});
+      if (existing.sellerUid) {
+        sendCloudNotification({
+          userUid: existing.sellerUid,
+          userId: existing.sellerId,
+          title: 'Listing approved',
+          detail: `Your post “${existing.title}” is now live on the UniSell marketplace.`,
+          tone: 'green',
+          target: 'listing',
+          listingId: id,
+        });
+      }
+    } else {
+      setLocalDb((prev) => ({
+        ...prev,
+        listings: prev.listings.map((l) =>
+          l.id === id
+            ? { ...l, approvalStatus: 'approved', declineReason: undefined, reviewedAt: now, reviewedBy: user.name, updatedAt: now }
+            : l,
+        ),
+        notifications: pushLocalNotification(prev, {
+          userId: existing.sellerId,
+          title: 'Listing approved',
+          detail: `Your post “${existing.title}” is now live on the UniSell marketplace.`,
+          tone: 'green',
+          target: 'listing',
+          listingId: id,
+        }),
+      }));
+    }
     return { ok: true };
   };
 
@@ -772,29 +1317,49 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!existing) return { ok: false, error: 'Listing not found.' };
     const cleanReason = reason.trim() || 'Does not meet campus marketplace guidelines.';
     const now = new Date().toISOString();
-    setDb((prev) => ({
-      ...prev,
-      listings: prev.listings.map((l) =>
-        l.id === id
-          ? {
-              ...l,
-              approvalStatus: 'declined',
-              declineReason: cleanReason,
-              reviewedAt: now,
-              reviewedBy: user.name,
-              updatedAt: now,
-            }
-          : l,
-      ),
-      notifications: pushNotification(prev, {
-        userId: existing.sellerId,
-        title: 'Listing declined',
-        detail: `“${existing.title}” was declined: ${cleanReason}`,
-        tone: 'amber',
-        target: 'dashboard',
-        listingId: id,
-      }),
-    }));
+
+    if (isCloudConnected && existing.docId) {
+      setCloudListings((prev) =>
+        prev.map((l) =>
+          l.id === id
+            ? { ...l, approvalStatus: 'declined', declineReason: cleanReason, reviewedAt: now, reviewedBy: user.name, updatedAt: now }
+            : l,
+        ),
+      );
+      void cloudUpdateListing(existing.docId, {
+        approvalStatus: 'declined',
+        declineReason: cleanReason,
+        reviewedBy: user.name,
+      }).catch(() => {});
+      if (existing.sellerUid) {
+        sendCloudNotification({
+          userUid: existing.sellerUid,
+          userId: existing.sellerId,
+          title: 'Listing declined',
+          detail: `“${existing.title}” was declined: ${cleanReason}`,
+          tone: 'amber',
+          target: 'dashboard',
+          listingId: id,
+        });
+      }
+    } else {
+      setLocalDb((prev) => ({
+        ...prev,
+        listings: prev.listings.map((l) =>
+          l.id === id
+            ? { ...l, approvalStatus: 'declined', declineReason: cleanReason, reviewedAt: now, reviewedBy: user.name, updatedAt: now }
+            : l,
+        ),
+        notifications: pushLocalNotification(prev, {
+          userId: existing.sellerId,
+          title: 'Listing declined',
+          detail: `“${existing.title}” was declined: ${cleanReason}`,
+          tone: 'amber',
+          target: 'dashboard',
+          listingId: id,
+        }),
+      }));
+    }
     return { ok: true };
   };
 
@@ -806,39 +1371,64 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       return { ok: false, error: 'You can only change your own listings.' };
     }
     const now = new Date().toISOString();
-    setDb((prev) => {
-      let notifications = prev.notifications;
-      let reservations = prev.reservations;
+    if (isCloudConnected && existing.docId) {
+      setCloudListings((prev) =>
+        prev.map((l) => (l.id === id ? { ...l, status, soldAt: status === 'sold' ? now : l.soldAt, updatedAt: now } : l)),
+      );
+      void cloudUpdateListing(existing.docId, { status }).catch(() => {});
       if (status === 'sold') {
-        const activeRes = prev.reservations.find(
+        const activeRes = cloudReservations.find(
           (r) => r.listingId === id && (r.status === 'accepted' || r.status === 'pending'),
         );
-        if (activeRes) {
-          reservations = prev.reservations.map((r) =>
-            r.id === activeRes.id ? { ...r, status: 'completed', updatedAt: now } : r,
-          );
-          notifications = pushNotification(prev, {
-            userId: activeRes.buyerId,
-            title: 'Item marked as sold',
-            detail: `${existing.title} was handed over by ${user.name}. You can now leave a review.`,
-            tone: 'green',
-            target: 'review',
-            listingId: id,
-            reservationId: activeRes.id,
-          });
+        if (activeRes && activeRes.docId) {
+          void cloudUpdateReservationStatus(activeRes.docId, 'completed').catch(() => {});
+          if (activeRes.buyerUid) {
+            sendCloudNotification({
+              userUid: activeRes.buyerUid,
+              userId: activeRes.buyerId,
+              title: 'Item marked as sold',
+              detail: `${existing.title} was handed over by ${user.name}. You can now leave a review.`,
+              tone: 'green',
+              target: 'review',
+              listingId: id,
+              reservationId: activeRes.id,
+            });
+          }
         }
       }
-      return {
-        ...prev,
-        listings: prev.listings.map((l) =>
-          l.id === id
-            ? { ...l, status, soldAt: status === 'sold' ? now : l.soldAt, updatedAt: now }
-            : l,
-        ),
-        reservations,
-        notifications,
-      };
-    });
+    } else {
+      setLocalDb((prev) => {
+        let notifications = prev.notifications;
+        let reservations = prev.reservations;
+        if (status === 'sold') {
+          const activeRes = prev.reservations.find(
+            (r) => r.listingId === id && (r.status === 'accepted' || r.status === 'pending'),
+          );
+          if (activeRes) {
+            reservations = prev.reservations.map((r) =>
+              r.id === activeRes.id ? { ...r, status: 'completed', updatedAt: now } : r,
+            );
+            notifications = pushLocalNotification(prev, {
+              userId: activeRes.buyerId,
+              title: 'Item marked as sold',
+              detail: `${existing.title} was handed over by ${user.name}. You can now leave a review.`,
+              tone: 'green',
+              target: 'review',
+              listingId: id,
+              reservationId: activeRes.id,
+            });
+          }
+        }
+        return {
+          ...prev,
+          listings: prev.listings.map((l) =>
+            l.id === id ? { ...l, status, soldAt: status === 'sold' ? now : l.soldAt, updatedAt: now } : l,
+          ),
+          reservations,
+          notifications,
+        };
+      });
+    }
     return { ok: true };
   };
 
@@ -849,27 +1439,37 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (existing.sellerId !== user.id && user.role !== 'admin') {
       return { ok: false, error: 'You can only delete your own listings.' };
     }
-    setDb((prev) => ({
-      ...prev,
-      listings: prev.listings.filter((l) => l.id !== id),
-    }));
+    if (isCloudConnected && existing.docId) {
+      setCloudListings((prev) => prev.filter((l) => l.id !== id));
+      void cloudDeleteListing(existing.docId).catch(() => {});
+    } else {
+      setLocalDb((prev) => ({
+        ...prev,
+        listings: prev.listings.filter((l) => l.id !== id),
+      }));
+    }
     setFavorites((prev) => prev.filter((fid) => fid !== id));
     return { ok: true };
   };
 
   const deleteAllSold = () => {
     if (!user) return 0;
-    const toRemove = db.listings
-      .filter((l) => l.sellerId === user.id && l.status === 'sold')
-      .map((l) => l.id);
-    if (toRemove.length === 0) return 0;
-    const removeSet = new Set(toRemove);
-    setDb((prev) => ({
-      ...prev,
-      listings: prev.listings.filter((l) => !removeSet.has(l.id)),
-    }));
+    const targets = db.listings.filter((l) => l.sellerId === user.id && l.status === 'sold');
+    if (targets.length === 0) return 0;
+    const removeSet = new Set(targets.map((l) => l.id));
+    if (isCloudConnected) {
+      setCloudListings((prev) => prev.filter((l) => !removeSet.has(l.id)));
+      for (const l of targets) {
+        if (l.docId) void cloudDeleteListing(l.docId).catch(() => {});
+      }
+    } else {
+      setLocalDb((prev) => ({
+        ...prev,
+        listings: prev.listings.filter((l) => !removeSet.has(l.id)),
+      }));
+    }
     setFavorites((prev) => prev.filter((id) => !removeSet.has(id)));
-    return toRemove.length;
+    return targets.length;
   };
 
   const createReservation: StoreContextValue['createReservation'] = (input) => {
@@ -895,11 +1495,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       return { ok: false, error: 'You already have an active request for this item.' };
     }
     const now = new Date().toISOString();
+    const docId = isCloudConnected ? makeDocId('res') : undefined;
     const reservation: Reservation = {
-      id: nextId(db.reservations),
+      id: docId ? stableNumericId(docId) : nextId(localDb.reservations),
+      docId,
       listingId: listing.id,
+      listingDocId: listing.docId,
       buyerId: user.id,
+      buyerUid: user.uid,
       sellerId: listing.sellerId,
+      sellerUid: listing.sellerUid,
       buyerName: user.name,
       buyerCourse: user.course,
       buyerYearLevel: user.yearLevel,
@@ -911,19 +1516,37 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       createdAt: now,
       updatedAt: now,
     };
-    setDb((prev) => ({
-      ...prev,
-      reservations: [reservation, ...prev.reservations],
-      notifications: pushNotification(prev, {
-        userId: listing.sellerId,
-        title: `${user.name} sent a reserve request`,
-        detail: `Review the requested meetup details for ${listing.title}.`,
-        tone: 'teal',
-        target: 'dashboard',
-        listingId: listing.id,
-        reservationId: reservation.id,
-      }),
-    }));
+
+    if (isCloudConnected) {
+      setCloudReservations((prev) => [reservation, ...prev]);
+      void cloudCreateReservation(reservation).catch(() => {});
+      if (listing.sellerUid) {
+        sendCloudNotification({
+          userUid: listing.sellerUid,
+          userId: listing.sellerId,
+          title: `${user.name} sent a reserve request`,
+          detail: `Review the requested meetup details for ${listing.title}.`,
+          tone: 'teal',
+          target: 'dashboard',
+          listingId: listing.id,
+          reservationId: reservation.id,
+        });
+      }
+    } else {
+      setLocalDb((prev) => ({
+        ...prev,
+        reservations: [reservation, ...prev.reservations],
+        notifications: pushLocalNotification(prev, {
+          userId: listing.sellerId,
+          title: `${user.name} sent a reserve request`,
+          detail: `Review the requested meetup details for ${listing.title}.`,
+          tone: 'teal',
+          target: 'dashboard',
+          listingId: listing.id,
+          reservationId: reservation.id,
+        }),
+      }));
+    }
     return { ok: true, reservation };
   };
 
@@ -941,24 +1564,32 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       return { ok: false, error: 'Only the buyer can cancel this request.' };
     }
     const now = new Date().toISOString();
-    setDb((prev) => {
-      let listings = prev.listings;
-      let notifications = prev.notifications;
+
+    if (isCloudConnected && existing.docId) {
+      setCloudReservations((prev) =>
+        prev.map((r) => (r.id === reservationId ? { ...r, status, updatedAt: now } : r)),
+      );
+      void cloudUpdateReservationStatus(existing.docId, status).catch(() => {});
       if (status === 'accepted') {
-        listings = prev.listings.map((l) =>
-          l.id === existing.listingId ? { ...l, status: 'reserved', updatedAt: now } : l,
-        );
-        notifications = pushNotification(prev, {
-          userId: existing.buyerId,
-          title: 'Your reserve was accepted',
-          detail: `${user.name} accepted your ${existing.listingTitle} request.`,
-          tone: 'green',
-          target: 'listing',
-          listingId: existing.listingId,
-          reservationId,
-        });
-      } else if (status === 'declined') {
-        notifications = pushNotification(prev, {
+        const listing = cloudListings.find((l) => l.id === existing.listingId);
+        if (listing?.docId) {
+          void cloudUpdateListing(listing.docId, { status: 'reserved' }).catch(() => {});
+        }
+        if (existing.buyerUid) {
+          sendCloudNotification({
+            userUid: existing.buyerUid,
+            userId: existing.buyerId,
+            title: 'Your reserve was accepted',
+            detail: `${user.name} accepted your ${existing.listingTitle} request.`,
+            tone: 'green',
+            target: 'listing',
+            listingId: existing.listingId,
+            reservationId,
+          });
+        }
+      } else if (status === 'declined' && existing.buyerUid) {
+        sendCloudNotification({
+          userUid: existing.buyerUid,
           userId: existing.buyerId,
           title: 'Reserve request declined',
           detail: `${user.name} declined your ${existing.listingTitle} request.`,
@@ -967,8 +1598,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           listingId: existing.listingId,
           reservationId,
         });
-      } else if (status === 'cancelled') {
-        notifications = pushNotification(prev, {
+      } else if (status === 'cancelled' && existing.sellerUid) {
+        sendCloudNotification({
+          userUid: existing.sellerUid,
           userId: existing.sellerId,
           title: 'Reserve request cancelled',
           detail: `${user.name} cancelled their request for ${existing.listingTitle}.`,
@@ -978,21 +1610,68 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           reservationId,
         });
       }
-      return {
-        ...prev,
-        listings,
-        reservations: prev.reservations.map((r) =>
-          r.id === reservationId ? { ...r, status, updatedAt: now } : r,
-        ),
-        notifications,
-      };
-    });
+    } else {
+      setLocalDb((prev) => {
+        let listings = prev.listings;
+        let notifications = prev.notifications;
+        if (status === 'accepted') {
+          listings = prev.listings.map((l) =>
+            l.id === existing.listingId ? { ...l, status: 'reserved', updatedAt: now } : l,
+          );
+          notifications = pushLocalNotification(prev, {
+            userId: existing.buyerId,
+            title: 'Your reserve was accepted',
+            detail: `${user.name} accepted your ${existing.listingTitle} request.`,
+            tone: 'green',
+            target: 'listing',
+            listingId: existing.listingId,
+            reservationId,
+          });
+        } else if (status === 'declined') {
+          notifications = pushLocalNotification(prev, {
+            userId: existing.buyerId,
+            title: 'Reserve request declined',
+            detail: `${user.name} declined your ${existing.listingTitle} request.`,
+            tone: 'amber',
+            target: 'listing',
+            listingId: existing.listingId,
+            reservationId,
+          });
+        } else if (status === 'cancelled') {
+          notifications = pushLocalNotification(prev, {
+            userId: existing.sellerId,
+            title: 'Reserve request cancelled',
+            detail: `${user.name} cancelled their request for ${existing.listingTitle}.`,
+            tone: 'amber',
+            target: 'dashboard',
+            listingId: existing.listingId,
+            reservationId,
+          });
+        }
+        return {
+          ...prev,
+          listings,
+          reservations: prev.reservations.map((r) =>
+            r.id === reservationId ? { ...r, status, updatedAt: now } : r,
+          ),
+          notifications,
+        };
+      });
+    }
     return { ok: true };
   };
 
   const markNotificationRead = (id: number) => {
     if (!user) return;
-    setDb((prev) => ({
+    if (isCloudConnected) {
+      const target = cloudNotifications.find((n) => n.id === id);
+      if (target?.docId && !target.read) {
+        setCloudNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
+        void cloudMarkNotificationRead(target.docId).catch(() => {});
+      }
+      return;
+    }
+    setLocalDb((prev) => ({
       ...prev,
       notifications: prev.notifications.map((n) =>
         n.id === id && n.userId === user.id ? { ...n, read: true } : n,
@@ -1002,7 +1681,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const markAllNotificationsRead = () => {
     if (!user) return;
-    setDb((prev) => ({
+    if (isCloudConnected) {
+      const unread = cloudNotifications.filter((n) => !n.read && n.docId);
+      setCloudNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+      for (const n of unread) {
+        if (n.docId) void cloudMarkNotificationRead(n.docId).catch(() => {});
+      }
+      return;
+    }
+    setLocalDb((prev) => ({
       ...prev,
       notifications: prev.notifications.map((n) =>
         n.userId === user.id ? { ...n, read: true } : n,
@@ -1017,16 +1704,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (listing.sellerId === user.id) {
       return { ok: false, error: 'You cannot message yourself about your own listing.' };
     }
-    const existing = db.chats.find(
-      (c) => c.listingId === listingId && c.buyerId === user.id,
-    );
+    const existing = db.chats.find((c) => c.listingId === listingId && c.buyerId === user.id);
     if (existing) return { ok: true, chat: existing };
     const now = new Date().toISOString();
+    const docId = isCloudConnected ? makeDocId('cht') : undefined;
     const created: Chat = {
-      id: nextId(db.chats),
+      id: docId ? stableNumericId(docId) : nextId(localDb.chats),
+      docId,
       listingId: listing.id,
+      listingDocId: listing.docId,
       buyerId: user.id,
+      buyerUid: user.uid,
       sellerId: listing.sellerId,
+      sellerUid: listing.sellerUid,
       buyerName: user.name,
       sellerName: listing.sellerName,
       listingTitle: listing.title,
@@ -1034,10 +1724,22 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       listingImage: listing.image,
       listingCategory: listing.category,
       listingStatus: listing.status,
+      lastMessage: '',
+      lastMessageAt: now,
       createdAt: now,
       updatedAt: now,
     };
-    setDb((prev) => ({ ...prev, chats: [created, ...prev.chats] }));
+    if (isCloudConnected && docId) {
+      setCloudChats((prev) => [created, ...prev]);
+      const p = cloudCreateChat(created)
+        .catch(() => {})
+        .finally(() => {
+          pendingChatCreatesRef.current.delete(docId);
+        });
+      pendingChatCreatesRef.current.set(docId, p);
+    } else {
+      setLocalDb((prev) => ({ ...prev, chats: [created, ...prev.chats] }));
+    }
     return { ok: true, chat: created };
   };
 
@@ -1051,25 +1753,61 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const trimmed = body.trim();
     if (!trimmed) return { ok: false, error: 'Enter a message.' };
     const now = new Date().toISOString();
+    const msgDocId = isCloudConnected ? makeDocId('msg') : undefined;
     const message: ChatMessage = {
-      id: nextId(db.chatMessages),
+      id: msgDocId ? stableNumericId(msgDocId) : nextId(localDb.chatMessages),
+      docId: msgDocId,
       chatId,
+      chatDocId: chat.docId,
       senderId: user.id,
+      senderUid: user.uid,
       body: trimmed,
       createdAt: now,
       read: false,
     };
-    setDb((prev) => ({
-      ...prev,
-      chatMessages: [...prev.chatMessages, message],
-      chats: prev.chats.map((c) => (c.id === chatId ? { ...c, updatedAt: now } : c)),
-    }));
+
+    if (isCloudConnected && chat.docId) {
+      setCloudChatMessages((prev) => ({
+        ...prev,
+        [chat.docId!]: [...(prev[chat.docId!] ?? []), message],
+      }));
+      setCloudChats((prev) =>
+        prev.map((c) =>
+          c.id === chatId ? { ...c, lastMessage: trimmed, lastMessageAt: now, updatedAt: now } : c,
+        ),
+      );
+      const pendingChat = pendingChatCreatesRef.current.get(chat.docId);
+      if (pendingChat) {
+        void pendingChat.then(() => cloudSendMessage(chat.docId!, message).catch(() => {}));
+      } else {
+        void cloudSendMessage(chat.docId, message).catch(() => {});
+      }
+    } else {
+      setLocalDb((prev) => ({
+        ...prev,
+        chatMessages: [...prev.chatMessages, message],
+        chats: prev.chats.map((c) =>
+          c.id === chatId ? { ...c, lastMessage: trimmed, lastMessageAt: now, updatedAt: now } : c,
+        ),
+      }));
+    }
     return { ok: true, message };
   };
 
   const markChatRead = (chatId: number) => {
     if (!user) return;
-    setDb((prev) => ({
+    if (isCloudConnected) {
+      const chat = cloudChats.find((c) => c.id === chatId);
+      if (!chat?.docId) return;
+      const msgs = cloudChatMessages[chat.docId] ?? [];
+      for (const m of msgs) {
+        if (m.senderId !== user.id && !m.read && m.docId) {
+          void cloudMarkMessageRead(chat.docId, m.docId).catch(() => {});
+        }
+      }
+      return;
+    }
+    setLocalDb((prev) => ({
       ...prev,
       chatMessages: prev.chatMessages.map((m) =>
         m.chatId === chatId && m.senderId !== user.id && !m.read ? { ...m, read: true } : m,
@@ -1084,41 +1822,60 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const isBuyer = reservation.buyerId === user.id;
     const isSeller = reservation.sellerId === user.id;
     if (!isBuyer && !isSeller) return { ok: false, error: 'Not part of this sale.' };
-    if (
-      db.reviews.some(
-        (r) => r.reservationId === reservation.id && r.reviewerId === user.id,
-      )
-    ) {
+    if (db.reviews.some((r) => r.reservationId === reservation.id && r.reviewerId === user.id)) {
       return { ok: false, error: 'You already reviewed this completed sale.' };
     }
     const revieweeId = isBuyer ? reservation.sellerId : reservation.buyerId;
+    const revieweeUid = isBuyer ? reservation.sellerUid : reservation.buyerUid;
     const revieweeUser = db.users.find((u) => u.id === revieweeId);
+    const docId = isCloudConnected ? makeDocId('rev') : undefined;
     const review: Review = {
-      id: nextId(db.reviews),
+      id: docId ? stableNumericId(docId) : nextId(localDb.reviews),
+      docId,
       listingId: input.listingId,
       reservationId: reservation.id,
       reviewerId: user.id,
+      reviewerUid: user.uid,
       reviewerName: user.name,
       revieweeId,
+      revieweeUid,
       revieweeName: revieweeUser?.name ?? (isBuyer ? 'Seller' : reservation.buyerName),
       rating: input.rating,
       tags: input.tags,
       comment: input.comment.trim(),
       createdAt: new Date().toISOString(),
     };
-    setDb((prev) => ({
-      ...prev,
-      reviews: [review, ...prev.reviews],
-      notifications: pushNotification(prev, {
-        userId: revieweeId,
-        title: 'New review received',
-        detail: `${user.name} gave you ${input.rating} stars${input.comment.trim() ? `: “${input.comment.trim()}”` : '.'}`,
-        tone: 'blue',
-        target: 'shop',
-        listingId: input.listingId,
-        reservationId: reservation.id,
-      }),
-    }));
+
+    if (isCloudConnected) {
+      setCloudReviews((prev) => [review, ...prev]);
+      void cloudCreateReview(review).catch(() => {});
+      if (revieweeUid) {
+        sendCloudNotification({
+          userUid: revieweeUid,
+          userId: revieweeId,
+          title: 'New review received',
+          detail: `${user.name} gave you ${input.rating} stars${review.comment ? `: “${review.comment}”` : '.'}`,
+          tone: 'blue',
+          target: 'shop',
+          listingId: input.listingId,
+          reservationId: reservation.id,
+        });
+      }
+    } else {
+      setLocalDb((prev) => ({
+        ...prev,
+        reviews: [review, ...prev.reviews],
+        notifications: pushLocalNotification(prev, {
+          userId: revieweeId,
+          title: 'New review received',
+          detail: `${user.name} gave you ${input.rating} stars${review.comment ? `: “${review.comment}”` : '.'}`,
+          tone: 'blue',
+          target: 'shop',
+          listingId: input.listingId,
+          reservationId: reservation.id,
+        }),
+      }));
+    }
     return { ok: true, review };
   };
 
@@ -1131,49 +1888,56 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
     const existingReports = db.reports ?? [];
     const alreadyOpen = existingReports.some(
-      (r) =>
-        r.listingId === listing.id &&
-        r.reporterId === user.id &&
-        r.status === 'pending',
+      (r) => r.listingId === listing.id && r.reporterId === user.id && r.status === 'pending',
     );
     if (alreadyOpen) {
       return { ok: false, error: 'You already have an open report for this listing.' };
     }
-    const cleanDetails = input.details.trim();
+    const docId = isCloudConnected ? makeDocId('rpt') : undefined;
     const report: ListingReport = {
-      id: nextId(existingReports),
+      id: docId ? stableNumericId(docId) : nextId(existingReports),
+      docId,
       listingId: listing.id,
+      listingDocId: listing.docId,
       listingTitle: listing.title,
       listingImage: listing.image ?? listing.images?.[0] ?? null,
       sellerId: listing.sellerId,
+      sellerUid: listing.sellerUid,
       sellerName: listing.sellerName,
       reporterId: user.id,
+      reporterUid: user.uid,
       reporterName: user.name,
       reporterEmail: user.email,
       reason: input.reason,
-      details: cleanDetails,
+      details: input.details.trim(),
       status: 'pending',
       createdAt: new Date().toISOString(),
     };
-    setDb((prev) => {
-      let notifications = prev.notifications;
-      const admins = prev.users.filter((u) => u.role === 'admin');
-      for (const admin of admins) {
-        notifications = pushNotification({ ...prev, notifications }, {
-          userId: admin.id,
-          title: 'New listing report',
-          detail: `${user.name} reported “${listing.title}” for ${input.reason}.`,
-          tone: 'amber',
-          target: 'admin',
-          listingId: listing.id,
-        });
-      }
-      return {
-        ...prev,
-        reports: [report, ...(prev.reports ?? [])],
-        notifications,
-      };
-    });
+
+    if (isCloudConnected) {
+      setCloudReports((prev) => [report, ...prev]);
+      void cloudCreateReport(report).catch(() => {});
+    } else {
+      setLocalDb((prev) => {
+        let notifications = prev.notifications;
+        const admins = prev.users.filter((u) => u.role === 'admin');
+        for (const admin of admins) {
+          notifications = pushLocalNotification({ ...prev, notifications }, {
+            userId: admin.id,
+            title: 'New listing report',
+            detail: `${user.name} reported “${listing.title}” for ${input.reason}.`,
+            tone: 'amber',
+            target: 'admin',
+            listingId: listing.id,
+          });
+        }
+        return {
+          ...prev,
+          reports: [report, ...(prev.reports ?? [])],
+          notifications,
+        };
+      });
+    }
     return { ok: true, report };
   };
 
@@ -1185,29 +1949,32 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (!existing) return { ok: false, error: 'Report not found.' };
     const now = new Date().toISOString();
     const cleanNote = adminNote?.trim() || undefined;
-    setDb((prev) => ({
-      ...prev,
-      reports: (prev.reports ?? []).map((r) =>
-        r.id === reportId
-          ? {
-              ...r,
-              status,
-              resolvedAt: now,
-              adminNote: cleanNote,
-            }
-          : r,
-      ),
-    }));
+
+    if (isCloudConnected && existing.docId) {
+      setCloudReports((prev) =>
+        prev.map((r) =>
+          r.id === reportId ? { ...r, status, resolvedAt: now, adminNote: cleanNote } : r,
+        ),
+      );
+      void cloudResolveReport(existing.docId, status, cleanNote).catch(() => {});
+    } else {
+      setLocalDb((prev) => ({
+        ...prev,
+        reports: (prev.reports ?? []).map((r) =>
+          r.id === reportId ? { ...r, status, resolvedAt: now, adminNote: cleanNote } : r,
+        ),
+      }));
+    }
     return { ok: true };
   };
 
   const resetDemoData = () => {
-    const fresh = ensureSeedDefaults(structuredClone(seedData) as SeedDatabase, true);
-    setDb(fresh);
+    const fresh = ensureSeedDefaults(structuredClone(seedData) as SeedDatabase);
+    setLocalDb(fresh);
     setFavorites([]);
     localStorage.removeItem(DB_KEY);
     localStorage.removeItem(FAVORITES_KEY);
-    if (user) {
+    if (user && !isCloudConnected) {
       const match = fresh.users.find((u) => u.id === user.id);
       persistSession(match ? toSafeUser(match) : null);
     }
@@ -1216,9 +1983,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const userNotifications = useMemo(() => {
     if (!user) return [];
     return db.notifications
-      .filter((n) => n.userId === user.id)
+      .filter((n) => (isCloudConnected && user.uid ? n.userUid === user.uid : n.userId === user.id))
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-  }, [db.notifications, user]);
+  }, [db.notifications, user, isCloudConnected]);
 
   const unreadNotifications = useMemo(
     () => userNotifications.filter((n) => !n.read).length,
@@ -1237,8 +2004,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const unreadCount = msgs.filter((m) => m.senderId !== user.id && !m.read).length;
         return {
           ...chat,
-          lastMessage: last ? last.body : 'No messages yet',
-          lastMessageAt: last ? last.createdAt : chat.updatedAt,
+          lastMessage: last ? last.body : chat.lastMessage || 'No messages yet',
+          lastMessageAt: last ? last.createdAt : chat.lastMessageAt || chat.updatedAt,
           unreadCount,
         };
       })
@@ -1272,11 +2039,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         openReportsCount,
         chatThreads,
         userNotifications,
+        isCloudConnected,
+        isCloudSession,
+        isSyncingCloud,
+        cloudReady,
         login,
         loginWithGoogle,
         signup,
         logout,
         authReady,
+        refreshCloudStudents,
+        seedSampleCatalog,
         updateProfile,
         changePassword,
         resetPassword,

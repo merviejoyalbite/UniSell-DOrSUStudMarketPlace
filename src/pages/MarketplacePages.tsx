@@ -1,9 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { Bell, Search, SlidersHorizontal, Heart, RotateCcw } from 'lucide-react';
+import { Bell, Search, SlidersHorizontal, Heart, RotateCcw, Cloud } from 'lucide-react';
 import { Avatar } from '../components/Avatar';
 import { CATEGORY_OPTIONS, CategoryIcon } from '../components/CategoryMeta';
 import { ListingCard } from '../components/ListingCard';
+import { ListingGridSkeleton } from '../components/Skeletons';
 import { useStore } from '../context/StoreContext';
+import { useToast } from '../context/ToastContext';
 import type { Category, Condition } from '../types';
 import { CONDITIONS } from '../types';
 
@@ -18,9 +20,31 @@ export function HomePage({
   onOpenNotifications: () => void;
   onOpenProfile: () => void;
 }) {
-  const { db, user, favorites, toggleFavorite, unreadNotifications } = useStore();
+  const {
+    db,
+    user,
+    favorites,
+    toggleFavorite,
+    unreadNotifications,
+    isCloudConnected,
+    isSyncingCloud,
+    loginWithGoogle,
+  } = useStore();
+  const { showToast } = useToast();
   const [category, setCategory] = useState<Category | 'All'>('All');
   const [quickQuery, setQuickQuery] = useState('');
+  const [syncing, setSyncing] = useState(false);
+
+  const handleSyncWithGoogle = async () => {
+    setSyncing(true);
+    const res = await loginWithGoogle({ linkLocalAccount: true });
+    setSyncing(false);
+    if (!res.ok) {
+      showToast(res.error, 'error');
+      return;
+    }
+    showToast('Synced! Your listings and messages now update across Web and Android.', 'success');
+  };
 
   const feed = useMemo(() => {
     return db.listings
@@ -100,6 +124,35 @@ export function HomePage({
         ))}
       </div>
 
+      {!isCloudConnected && !isSyncingCloud && (
+        <div
+          className="card row-between"
+          style={{
+            padding: '10px 14px',
+            gap: 10,
+            background: 'var(--primary-light)',
+            borderColor: 'transparent',
+            flexWrap: 'wrap',
+          }}
+        >
+          <div className="row" style={{ gap: 8, minWidth: 0, flex: 1 }}>
+            <Cloud size={17} color="var(--primary)" style={{ flexShrink: 0 }} />
+            <span style={{ fontSize: 12.5, color: 'var(--text)' }}>
+              Connect Google to sync live across Web &amp; Android.
+            </span>
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            disabled={syncing}
+            onClick={handleSyncWithGoogle}
+            style={{ flexShrink: 0 }}
+          >
+            {syncing ? 'Connecting...' : 'Sync now'}
+          </button>
+        </div>
+      )}
+
       <div className="stack">
         <div className="row-between">
           <div>
@@ -107,7 +160,9 @@ export function HomePage({
               {category === 'All' ? 'Fresh finds' : category}
             </h2>
             <p style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-              {feed.length} {feed.length === 1 ? 'item' : 'items'} from verified students
+              {isSyncingCloud
+                ? 'Syncing live marketplace...'
+                : `${feed.length} ${feed.length === 1 ? 'item' : 'items'} from verified students`}
             </p>
           </div>
           <button
@@ -119,18 +174,22 @@ export function HomePage({
           </button>
         </div>
 
-        {feed.length === 0 ? (
-          <div className="card empty-box">
+        {isSyncingCloud ? (
+          <ListingGridSkeleton count={6} />
+        ) : feed.length === 0 ? (
+          <div className="card empty-box cloud-fade-in">
             <div className="empty-icon">
               <Search size={24} />
             </div>
             <h3>No active listings in {category}</h3>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setCategory('All')}>
-              Show all categories
-            </button>
+            {category !== 'All' && (
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setCategory('All')}>
+                Show all categories
+              </button>
+            )}
           </div>
         ) : (
-          <div className="listings-grid">
+          <div className="listings-grid cloud-fade-in">
             {feed.map((item) => (
               <ListingCard
                 key={item.id}
@@ -154,18 +213,17 @@ export function SearchPage({
   initialQuery?: string;
   onOpenListing: (id: number) => void;
 }) {
-  const { db, favorites, toggleFavorite } = useStore();
+  const { db, favorites, toggleFavorite, isSyncingCloud } = useStore();
   const [query, setQuery] = useState(initialQuery);
   const [category, setCategory] = useState<Category | 'All'>('All');
   const [condition, setCondition] = useState<Condition | 'All'>('All');
-  const [showSold, setShowSold] = useState(false);
   const [sort, setSort] = useState<'newest' | 'price-asc' | 'price-desc'>('newest');
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
     return db.listings
       .filter((l) => (l.approvalStatus ?? 'approved') === 'approved')
-      .filter((l) => (showSold ? true : l.status !== 'sold'))
+      .filter((l) => l.status !== 'sold')
       .filter((l) => (category === 'All' ? true : l.category === category))
       .filter((l) => (condition === 'All' ? true : l.condition === condition))
       .filter((l) =>
@@ -181,13 +239,12 @@ export function SearchPage({
         if (sort === 'price-desc') return b.price - a.price;
         return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
       });
-  }, [db.listings, query, category, condition, showSold, sort]);
+  }, [db.listings, query, category, condition, sort]);
 
   const clearAll = () => {
     setQuery('');
     setCategory('All');
     setCondition('All');
-    setShowSold(false);
     setSort('newest');
   };
 
@@ -205,7 +262,7 @@ export function SearchPage({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        {(query || category !== 'All' || condition !== 'All' || showSold) && (
+        {(query || category !== 'All' || condition !== 'All') && (
           <button type="button" className="btn btn-ghost btn-sm" onClick={clearAll}>
             <RotateCcw size={14} /> Clear
           </button>
@@ -240,28 +297,11 @@ export function SearchPage({
           ))}
         </div>
 
-        <div className="row-between search-controls-row">
-          <label
-            className="row"
-            style={{
-              fontSize: 13.5,
-              color: 'var(--text-muted)',
-              cursor: 'pointer',
-              minHeight: 40,
-            }}
-          >
-            <input
-              type="checkbox"
-              checked={showSold}
-              onChange={(e) => setShowSold(e.target.checked)}
-              style={{ width: 17, height: 17, accentColor: 'var(--primary)' }}
-            />
-            Show sold items
-          </label>
-
+        <div className="row search-controls-row" style={{ justifyContent: 'flex-end' }}>
           <select
             className="select"
-            style={{ width: 'auto', minWidth: 152, minHeight: 40, padding: '6px 12px', fontSize: 13.5 }}
+            aria-label="Sort listings"
+            style={{ width: 'auto', minWidth: 156, minHeight: 40, padding: '6px 12px', fontSize: 13.5 }}
             value={sort}
             onChange={(e) => setSort(e.target.value as 'newest' | 'price-asc' | 'price-desc')}
           >
@@ -273,11 +313,15 @@ export function SearchPage({
       </div>
 
       <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-        Showing {results.length} {results.length === 1 ? 'result' : 'results'}
+        {isSyncingCloud
+          ? 'Syncing live marketplace...'
+          : `Showing ${results.length} ${results.length === 1 ? 'result' : 'results'}`}
       </p>
 
-      {results.length === 0 ? (
-        <div className="card empty-box">
+      {isSyncingCloud ? (
+        <ListingGridSkeleton count={6} />
+      ) : results.length === 0 ? (
+        <div className="card empty-box cloud-fade-in">
           <div className="empty-icon">
             <Search size={24} />
           </div>
@@ -288,7 +332,7 @@ export function SearchPage({
           </button>
         </div>
       ) : (
-        <div className="listings-grid">
+        <div className="listings-grid cloud-fade-in">
           {results.map((item) => (
             <ListingCard
               key={item.id}
@@ -311,7 +355,7 @@ export function FavoritesPage({
   onOpenListing: (id: number) => void;
   onBrowse: () => void;
 }) {
-  const { db, favorites, toggleFavorite } = useStore();
+  const { db, favorites, toggleFavorite, isCloudConnected, isSyncingCloud } = useStore();
   const savedItems = useMemo(
     () => db.listings.filter((l) => favorites.includes(l.id)),
     [db.listings, favorites],
@@ -323,12 +367,18 @@ export function FavoritesPage({
         <span className="eyebrow">Bookmarks</span>
         <h1 style={{ fontSize: 26, fontWeight: 700 }}>Saved items</h1>
         <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-          {savedItems.length} {savedItems.length === 1 ? 'listing' : 'listings'} saved on this device
+          {isSyncingCloud
+            ? 'Syncing saved items...'
+            : `${savedItems.length} ${savedItems.length === 1 ? 'listing' : 'listings'} ${
+                isCloudConnected ? 'synced across Web & Android' : 'saved on this device'
+              }`}
         </p>
       </div>
 
-      {savedItems.length === 0 ? (
-        <div className="card empty-box">
+      {isSyncingCloud ? (
+        <ListingGridSkeleton count={4} />
+      ) : savedItems.length === 0 ? (
+        <div className="card empty-box cloud-fade-in">
           <div className="empty-icon">
             <Heart size={24} />
           </div>
@@ -339,7 +389,7 @@ export function FavoritesPage({
           </button>
         </div>
       ) : (
-        <div className="listings-grid">
+        <div className="listings-grid cloud-fade-in">
           {savedItems.map((item) => (
             <ListingCard
               key={item.id}

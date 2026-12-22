@@ -12,6 +12,8 @@ import {
   MapPin,
   Monitor,
   Moon,
+  PackagePlus,
+  RefreshCw,
   Search,
   ShieldCheck,
   Smartphone,
@@ -24,6 +26,8 @@ import { Avatar } from '../components/Avatar';
 import { CategoryIcon, getCategoryStyle } from '../components/CategoryMeta';
 import { GoogleSignInButton } from '../components/GoogleSignInButton';
 import { Modal } from '../components/Modal';
+import { ListRowsSkeleton, SyncProgressBar } from '../components/Skeletons';
+import { SwipeableGallery } from '../components/SwipeableGallery';
 import { useStore } from '../context/StoreContext';
 import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
@@ -66,6 +70,10 @@ export function AdminPortalApp({
     approveListing,
     declineListing,
     resolveReport,
+    isCloudConnected,
+    isSyncingCloud,
+    refreshCloudStudents,
+    seedSampleCatalog,
   } = useStore();
   const { resolved, toggle } = useTheme();
   const { showToast } = useToast();
@@ -88,6 +96,37 @@ export function AdminPortalApp({
   const [inspectTarget, setInspectTarget] = useState<Listing | null>(null);
   const [declineTarget, setDeclineTarget] = useState<Listing | null>(null);
   const [declineReason, setDeclineReason] = useState('');
+  const [refreshingStudents, setRefreshingStudents] = useState(false);
+  const [seedingCatalog, setSeedingCatalog] = useState(false);
+
+  useEffect(() => {
+    if (tab === 'students' && user?.role === 'admin' && isCloudConnected) {
+      setRefreshingStudents(true);
+      void refreshCloudStudents().finally(() => setRefreshingStudents(false));
+    }
+  }, [tab, user?.role, isCloudConnected, refreshCloudStudents]);
+
+  const handleRefreshStudents = async () => {
+    if (!isCloudConnected) {
+      showToast('Sign in with Google to sync cloud student accounts.', 'info');
+      return;
+    }
+    setRefreshingStudents(true);
+    await refreshCloudStudents();
+    setRefreshingStudents(false);
+    showToast('Student directory refreshed.', 'success');
+  };
+
+  const handleSeedCatalog = async () => {
+    setSeedingCatalog(true);
+    const res = await seedSampleCatalog();
+    setSeedingCatalog(false);
+    if (!res.ok) {
+      showToast(res.error, 'error');
+      return;
+    }
+    showToast(`Added ${res.count} sample listings to the live marketplace!`, 'success');
+  };
 
   const reports = useMemo(() => db.reports ?? [], [db.reports]);
 
@@ -380,6 +419,7 @@ export function AdminPortalApp({
   return (
     <div className="app-shell">
       {/* Separate Web Admin Sidebar */}
+      <SyncProgressBar active={isSyncingCloud} />
       <aside className="sidebar" style={{ display: 'flex' }} aria-label="Admin navigation">
         <div className="row" style={{ padding: '4px 6px' }}>
           <div
@@ -415,7 +455,7 @@ export function AdminPortalApp({
           onClick={() => setTab('pending')}
         >
           <Clock size={18} /> Pending review
-          {counts.pending > 0 && (
+          {!isSyncingCloud && counts.pending > 0 && (
             <span className="nav-badge" style={{ background: 'var(--warning)' }}>
               {counts.pending}
             </span>
@@ -427,9 +467,11 @@ export function AdminPortalApp({
           onClick={() => setTab('approved')}
         >
           <CheckCircle2 size={18} /> Approved
-          <span className="nav-badge" style={{ background: 'var(--success)' }}>
-            {counts.approved}
-          </span>
+          {!isSyncingCloud && (
+            <span className="nav-badge" style={{ background: 'var(--success)' }}>
+              {counts.approved}
+            </span>
+          )}
         </button>
         <button
           type="button"
@@ -437,7 +479,7 @@ export function AdminPortalApp({
           onClick={() => setTab('declined')}
         >
           <XCircle size={18} /> Declined
-          {counts.declined > 0 && (
+          {!isSyncingCloud && counts.declined > 0 && (
             <span className="nav-badge" style={{ background: 'var(--danger)' }}>
               {counts.declined}
             </span>
@@ -449,9 +491,11 @@ export function AdminPortalApp({
           onClick={() => setTab('all')}
         >
           <ListChecks size={18} /> All listings
-          <span className="nav-badge" style={{ background: 'var(--primary)' }}>
-            {counts.all}
-          </span>
+          {!isSyncingCloud && (
+            <span className="nav-badge" style={{ background: 'var(--primary)' }}>
+              {counts.all}
+            </span>
+          )}
         </button>
 
         <div className="divider" style={{ margin: '8px 0' }} />
@@ -462,7 +506,7 @@ export function AdminPortalApp({
           onClick={() => setTab('reports')}
         >
           <Flag size={18} /> Reports
-          {reportCounts.pending > 0 && (
+          {!isSyncingCloud && reportCounts.pending > 0 && (
             <span className="nav-badge" style={{ background: 'var(--danger)' }}>
               {reportCounts.pending}
             </span>
@@ -474,9 +518,11 @@ export function AdminPortalApp({
           onClick={() => setTab('students')}
         >
           <Users size={18} /> Registered students
-          <span className="nav-badge" style={{ background: 'var(--primary)' }}>
-            {registeredStudents.length}
-          </span>
+          {!isSyncingCloud && (
+            <span className="nav-badge" style={{ background: 'var(--primary)' }}>
+              {registeredStudents.length}
+            </span>
+          )}
         </button>
 
         <div style={{ marginTop: 'auto' }} className="stack-sm">
@@ -537,6 +583,38 @@ export function AdminPortalApp({
             </span>
           </div>
 
+          {!isCloudConnected && !isSyncingCloud && (
+            <div
+              className="card row-between"
+              style={{
+                padding: '12px 16px',
+                background: 'var(--primary-light)',
+                borderColor: 'transparent',
+                gap: 12,
+                flexWrap: 'wrap',
+              }}
+            >
+              <span style={{ fontSize: 13, color: 'var(--text)' }}>
+                You are viewing local data. Connect your admin Google account to sync live with the
+                Android and Web student app.
+              </span>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                disabled={googleLoading}
+                onClick={async () => {
+                  setGoogleLoading(true);
+                  const res = await loginWithGoogle({ adminOnly: true });
+                  setGoogleLoading(false);
+                  if (!res.ok) showToast(res.error, 'error');
+                  else showToast('Admin Console is now synced live!', 'success');
+                }}
+              >
+                {googleLoading ? 'Connecting...' : 'Connect Google'}
+              </button>
+            </div>
+          )}
+
           <div className="admin-stats-grid">
             <button
               type="button"
@@ -544,7 +622,7 @@ export function AdminPortalApp({
               onClick={() => setTab('pending')}
             >
               <div className="stat-value tabular-nums" style={{ color: 'var(--warning)', fontSize: 24 }}>
-                {counts.pending}
+                {isSyncingCloud ? '—' : counts.pending}
               </div>
               <div className="stat-label">Waiting approval</div>
             </button>
@@ -554,7 +632,7 @@ export function AdminPortalApp({
               onClick={() => setTab('approved')}
             >
               <div className="stat-value tabular-nums" style={{ color: 'var(--success)', fontSize: 24 }}>
-                {counts.approved}
+                {isSyncingCloud ? '—' : counts.approved}
               </div>
               <div className="stat-label">Live listings</div>
             </button>
@@ -564,7 +642,7 @@ export function AdminPortalApp({
               onClick={() => setTab('declined')}
             >
               <div className="stat-value tabular-nums" style={{ color: 'var(--danger)', fontSize: 24 }}>
-                {counts.declined}
+                {isSyncingCloud ? '—' : counts.declined}
               </div>
               <div className="stat-label">Declined</div>
             </button>
@@ -574,7 +652,7 @@ export function AdminPortalApp({
               onClick={() => setTab('reports')}
             >
               <div className="stat-value tabular-nums" style={{ color: 'var(--danger)', fontSize: 24 }}>
-                {reportCounts.pending}
+                {isSyncingCloud ? '—' : reportCounts.pending}
               </div>
               <div className="stat-label">Open reports</div>
             </button>
@@ -584,7 +662,7 @@ export function AdminPortalApp({
               onClick={() => setTab('students')}
             >
               <div className="stat-value tabular-nums" style={{ color: 'var(--primary)', fontSize: 24 }}>
-                {registeredStudents.length}
+                {isSyncingCloud ? '—' : registeredStudents.length}
               </div>
               <div className="stat-label">Registered students</div>
             </button>
@@ -609,13 +687,15 @@ export function AdminPortalApp({
                     className={`seg-btn ${reportFilter === entry.key ? 'active' : ''}`}
                     onClick={() => setReportFilter(entry.key)}
                   >
-                    {entry.label} ({entry.count})
+                    {entry.label} ({isSyncingCloud ? '—' : entry.count})
                   </button>
                 ))}
               </div>
 
-              {filteredReports.length === 0 ? (
-                <div className="card empty-box">
+              {isSyncingCloud ? (
+                <ListRowsSkeleton count={4} />
+              ) : filteredReports.length === 0 ? (
+                <div className="card empty-box cloud-fade-in">
                   <div className="empty-icon">
                     <Flag size={26} />
                   </div>
@@ -629,7 +709,7 @@ export function AdminPortalApp({
                   </p>
                 </div>
               ) : (
-                <div className="stack-sm">
+                <div className="stack-sm cloud-fade-in">
                   {filteredReports.map((report) => {
                     const targetListing = db.listings.find((l) => l.id === report.listingId) ?? null;
                     const targetState = targetListing?.approvalStatus ?? 'approved';
@@ -777,10 +857,24 @@ export function AdminPortalApp({
                     </option>
                   ))}
                 </select>
+                {isCloudConnected && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={refreshingStudents}
+                    onClick={handleRefreshStudents}
+                    style={{ minHeight: 40 }}
+                  >
+                    <RefreshCw size={15} />
+                    {refreshingStudents ? 'Refreshing...' : 'Refresh'}
+                  </button>
+                )}
               </div>
 
-              {filteredStudents.length === 0 ? (
-                <div className="card empty-box">
+              {isSyncingCloud ? (
+                <ListRowsSkeleton count={4} />
+              ) : filteredStudents.length === 0 ? (
+                <div className="card empty-box cloud-fade-in">
                   <div className="empty-icon">
                     <Users size={26} />
                   </div>
@@ -790,7 +884,7 @@ export function AdminPortalApp({
                   </p>
                 </div>
               ) : (
-                <div className="card-solid" style={{ padding: 0, overflow: 'hidden' }}>
+                <div className="card-solid cloud-fade-in" style={{ padding: 0, overflow: 'hidden' }}>
                   <div className="table-scroll">
                     <table className="admin-table">
                       <thead>
@@ -863,8 +957,10 @@ export function AdminPortalApp({
                 </div>
               )}
             </div>
+          ) : isSyncingCloud ? (
+            <ListRowsSkeleton count={4} />
           ) : items.length === 0 ? (
-            <div className="card empty-box">
+            <div className="card empty-box cloud-fade-in">
               <div className="empty-icon">
                 <CheckCircle2 size={26} />
               </div>
@@ -874,9 +970,20 @@ export function AdminPortalApp({
                   ? 'All student posts have been reviewed. New mobile submissions will appear here.'
                   : 'Switch categories on the left sidebar to inspect other listings.'}
               </p>
+              {isCloudConnected && counts.all === 0 && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={seedingCatalog}
+                  onClick={handleSeedCatalog}
+                >
+                  <PackagePlus size={15} />
+                  {seedingCatalog ? 'Loading sample catalog...' : 'Load sample catalog'}
+                </button>
+              )}
             </div>
           ) : (
-            <div className="stack-sm">
+            <div className="stack-sm cloud-fade-in">
               {items.map((l) => {
                 const state = l.approvalStatus ?? 'approved';
                 const catStyle = getCategoryStyle(l.category);
@@ -1020,37 +1127,12 @@ export function AdminPortalApp({
                   : [];
               if (photos.length === 0) return null;
               return (
-                <div className="stack-sm">
-                  <img
-                    src={photos[0]}
-                    alt={inspectTarget.title}
-                    style={{
-                      width: '100%',
-                      aspectRatio: '16 / 10',
-                      objectFit: 'cover',
-                      borderRadius: 14,
-                    }}
-                  />
-                  {photos.length > 1 && (
-                    <div className="row" style={{ overflowX: 'auto', gap: 8, paddingBottom: 4 }}>
-                      {photos.map((src, idx) => (
-                        <img
-                          key={idx}
-                          src={src}
-                          alt={`${inspectTarget.title} photo ${idx + 1}`}
-                          style={{
-                            width: 64,
-                            height: 64,
-                            flexShrink: 0,
-                            objectFit: 'cover',
-                            borderRadius: 10,
-                            border: '1px solid var(--border)',
-                          }}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </div>
+                <SwipeableGallery
+                  photos={photos}
+                  title={inspectTarget.title}
+                  frameClassName=""
+                  frameStyle={{ aspectRatio: '16 / 10', borderRadius: 14 }}
+                />
               );
             })()}
             <div className="row-between">

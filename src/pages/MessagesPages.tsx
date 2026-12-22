@@ -8,6 +8,7 @@ import {
   Send,
 } from 'lucide-react';
 import { CategoryIcon, getCategoryStyle } from '../components/CategoryMeta';
+import { ListRowsSkeleton } from '../components/Skeletons';
 import { useStore } from '../context/StoreContext';
 import type { AppNotification } from '../types';
 import { formatPeso, formatRelativeDate, isSameDay } from '../utils/helpers';
@@ -24,7 +25,7 @@ export function MessagesPage({
 }: {
   onOpenChat: (chatId: number) => void;
 }) {
-  const { user, chatThreads } = useStore();
+  const { user, chatThreads, isSyncingCloud } = useStore();
   const [query, setQuery] = useState('');
 
   const filtered = useMemo(() => {
@@ -55,8 +56,10 @@ export function MessagesPage({
         />
       </div>
 
-      {filtered.length === 0 ? (
-        <div className="card empty-box">
+      {isSyncingCloud ? (
+        <ListRowsSkeleton count={4} />
+      ) : filtered.length === 0 ? (
+        <div className="card empty-box cloud-fade-in">
           <div className="empty-icon">
             <MessageCircle size={24} />
           </div>
@@ -64,7 +67,7 @@ export function MessagesPage({
           <p style={{ fontSize: 13 }}>Open any listing and tap Message seller to start a chat.</p>
         </div>
       ) : (
-        <div className="stack-sm">
+        <div className="stack-sm cloud-fade-in">
           {filtered.map((thread) => {
             const otherName = user?.id === thread.buyerId ? thread.sellerName : thread.buyerName;
             const catStyle = getCategoryStyle(thread.listingCategory);
@@ -107,14 +110,40 @@ export function MessagesPage({
                     <CategoryIcon category={thread.listingCategory} size={22} />
                   )}
                 </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div className="row-between">
-                    <strong style={{ fontSize: 14 }}>{otherName}</strong>
-                    <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+                <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                  <div className="row-between" style={{ gap: 8 }}>
+                    <strong
+                      style={{
+                        fontSize: 14,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                        minWidth: 0,
+                      }}
+                    >
+                      {otherName}
+                    </strong>
+                    <span
+                      style={{
+                        fontSize: 11,
+                        color: 'var(--text-muted)',
+                        flexShrink: 0,
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
                       {formatRelativeDate(thread.lastMessageAt)}
                     </span>
                   </div>
-                  <div style={{ fontSize: 12, color: 'var(--primary)', fontWeight: 500 }}>
+                  <div
+                    style={{
+                      fontSize: 12,
+                      color: 'var(--primary)',
+                      fontWeight: 500,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
                     {thread.listingTitle}
                   </div>
                   <div
@@ -129,7 +158,7 @@ export function MessagesPage({
                     {thread.lastMessage}
                   </div>
                 </div>
-                {thread.unreadCount > 0 && <span className="unread-dot" />}
+                {thread.unreadCount > 0 && <span className="unread-dot" style={{ flexShrink: 0 }} />}
               </button>
             );
           })}
@@ -148,9 +177,9 @@ export function ChatPage({
   onBack: () => void;
   onOpenListing: (listingId: number) => void;
 }) {
-  const { db, user, sendMessage, markChatRead } = useStore();
+  const { db, user, sendMessage, markChatRead, isSyncingCloud } = useStore();
   const [text, setText] = useState('');
-  const endRef = useRef<HTMLDivElement | null>(null);
+  const messagesContainerRef = useRef<HTMLDivElement | null>(null);
 
   const chat = db.chats.find((c) => c.id === chatId);
   const messages = useMemo(
@@ -167,12 +196,25 @@ export function ChatPage({
   }, [chatId, messages.length]);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages.length]);
+    const el = messagesContainerRef.current;
+    if (el) {
+      el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+    }
+  }, [messages.length, chatId]);
 
   if (!chat) {
+    if (isSyncingCloud) {
+      return (
+        <div className="container container-narrow stack">
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onBack} style={{ width: 'fit-content' }}>
+            <ArrowLeft size={16} /> Back
+          </button>
+          <ListRowsSkeleton count={4} />
+        </div>
+      );
+    }
     return (
-      <div className="container container-narrow stack">
+      <div className="container container-narrow stack cloud-fade-in">
         <button type="button" className="btn btn-ghost btn-sm" onClick={onBack} style={{ width: 'fit-content' }}>
           <ArrowLeft size={16} /> Back
         </button>
@@ -197,7 +239,18 @@ export function ChatPage({
           <ArrowLeft size={20} />
         </button>
         <div style={{ minWidth: 0, flex: 1 }}>
-          <strong style={{ display: 'block', fontSize: 16, lineHeight: 1.25 }}>{otherName}</strong>
+          <strong
+            style={{
+              display: 'block',
+              fontSize: 16,
+              lineHeight: 1.25,
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {otherName}
+          </strong>
           <button
             type="button"
             onClick={() => onOpenListing(chat.listingId)}
@@ -222,7 +275,7 @@ export function ChatPage({
       </div>
 
       <div className="chat-body">
-        <div className="chat-messages">
+        <div ref={messagesContainerRef} className="chat-messages">
           {messages.length === 0 ? (
             <p style={{ fontSize: 13.5, color: 'var(--text-muted)', textAlign: 'center', margin: 'auto', padding: '0 20px' }}>
               Start the conversation using a quick reply or message below.
@@ -238,7 +291,6 @@ export function ChatPage({
               );
             })
           )}
-          <div ref={endRef} />
         </div>
 
         <div className="chat-composer-area">
@@ -251,16 +303,14 @@ export function ChatPage({
           </div>
 
           <form
-            className="row"
-            style={{ gap: 8 }}
+            className="chat-composer-form"
             onSubmit={(e) => {
               e.preventDefault();
               if (text.trim()) submit(text);
             }}
           >
             <input
-              className="input"
-              style={{ borderRadius: 999 }}
+              className="input chat-composer-input"
               placeholder="Write a message..."
               value={text}
               onChange={(e) => setText(e.target.value)}
@@ -285,8 +335,13 @@ export function NotificationsPage({
 }: {
   onOpenTarget: (n: AppNotification) => void;
 }) {
-  const { userNotifications, unreadNotifications, markNotificationRead, markAllNotificationsRead } =
-    useStore();
+  const {
+    userNotifications,
+    unreadNotifications,
+    markNotificationRead,
+    markAllNotificationsRead,
+    isSyncingCloud,
+  } = useStore();
 
   const today = new Date();
   const todayItems = userNotifications.filter((n) => isSameDay(new Date(n.createdAt), today));
@@ -344,8 +399,10 @@ export function NotificationsPage({
         )}
       </div>
 
-      {userNotifications.length === 0 ? (
-        <div className="card empty-box">
+      {isSyncingCloud ? (
+        <ListRowsSkeleton count={4} />
+      ) : userNotifications.length === 0 ? (
+        <div className="card empty-box cloud-fade-in">
           <div className="empty-icon">
             <Bell size={24} />
           </div>
@@ -353,7 +410,7 @@ export function NotificationsPage({
           <p style={{ fontSize: 13 }}>Reservations, sales, and reviews will appear here.</p>
         </div>
       ) : (
-        <div className="stack-lg">
+        <div className="stack-lg cloud-fade-in">
           {renderGroup('Today', todayItems)}
           {renderGroup('Earlier', earlierItems)}
         </div>

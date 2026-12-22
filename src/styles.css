@@ -1347,6 +1347,8 @@ textarea:focus-visible {
   border-radius: 18px;
   font-size: 14px;
   line-height: 1.4;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .bubble.mine {
@@ -2834,8 +2836,16 @@ a:focus-visible {
   padding: calc(16px + env(safe-area-inset-top)) 16px calc(98px + env(safe-area-inset-bottom)) !important;
 }
 
+.pwa-standalone .app-shell-focused .bottom-bar {
+  display: none !important;
+}
+
+.pwa-standalone .app-shell-focused .main-area {
+  padding-bottom: calc(16px + env(safe-area-inset-bottom)) !important;
+}
+
 .pwa-standalone .bottom-bar {
-  display: flex !important;
+  display: grid !important;
   left: 0 !important;
   right: 0 !important;
   transform: none !important;
@@ -3165,6 +3175,8 @@ body,
   min-height: 0;
   max-height: none;
   padding: 14px 12px;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .chat-composer-area {
@@ -3179,12 +3191,42 @@ body,
 
 .chat-quick-row {
   padding-bottom: 2px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.chat-quick-row::-webkit-scrollbar {
+  display: none;
+}
+
+.chat-quick-row .chip {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.chat-composer-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.chat-composer-input {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  min-height: 44px;
+  border-radius: 999px;
+  padding: 10px 16px;
+  font-size: 16px;
 }
 
 .chat-send-btn {
-  width: 46px;
-  height: 46px;
-  min-height: 46px;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
   padding: 0;
   border-radius: 50%;
   flex-shrink: 0;
@@ -3322,6 +3364,11 @@ body,
     margin: calc(-12px - env(safe-area-inset-top)) -14px 0;
   }
 
+  .detail-gallery-col .swipe-gallery-thumbs {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+
   .detail-gallery-frame {
     border-radius: 0 !important;
     border: none !important;
@@ -3354,11 +3401,17 @@ body,
     box-shadow: 0 -4px 18px rgba(15, 45, 55, 0.08);
   }
 
-  /* Edge-to-edge full-screen native Chat on Android */
+  /* Edge-to-edge full-screen native Chat on Android & portrait */
   .chat-shell {
-    margin: calc(-12px - env(safe-area-inset-top)) -14px calc(-20px - env(safe-area-inset-bottom));
-    height: 100dvh;
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    width: 100%;
+    max-width: none;
+    height: auto;
+    margin: 0;
     gap: 0;
+    background: var(--surface-solid);
   }
 
   .chat-header {
@@ -3374,6 +3427,10 @@ body,
     border-radius: 0;
     border: none;
     box-shadow: none;
+  }
+
+  .chat-composer-area {
+    padding: 8px 12px calc(10px + env(safe-area-inset-bottom));
   }
 
   /* Native Android bottom-sheet modal */
@@ -3530,4 +3587,462 @@ body,
 .admin-table tbody tr:hover {
   background: var(--surface-muted);
 }
+
+/* =====================================================================
+   SWIPEABLE PHOTO GALLERY & FULLSCREEN LIGHTBOX
+   ===================================================================== */
+.swipe-gallery-frame {
+  padding: 0;
+  overflow: hidden;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.swipe-gallery-track {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  cursor: grab;
+  user-select: none;
+}
+
+.swipe-gallery-track::-webkit-scrollbar {
+  display: none;
+}
+
+.swipe-gallery-track.is-dragging {
+  scroll-snap-type: none;
+  scroll-behavior: auto;
+  cursor: grabbing;
+}
+
+.swipe-gallery-slide {
+  flex: 0 0 100%;
+  width: 100%;
+  height: 100%;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.swipe-gallery-slide img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+}
+
+.swipe-gallery-empty {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.swipe-gallery-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(15, 35, 48, 0.56);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 4;
+  backdrop-filter: blur(6px);
+  transition: opacity 0.16s ease, background 0.16s ease;
+}
+
+.swipe-gallery-arrow:hover:not(:disabled) {
+  background: rgba(15, 35, 48, 0.78);
+}
+
+.swipe-gallery-arrow:disabled {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.swipe-gallery-arrow.left {
+  left: 10px;
+}
+
+.swipe-gallery-arrow.right {
+  right: 10px;
+}
+
+.swipe-gallery-dots {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(15, 35, 48, 0.42);
+  backdrop-filter: blur(6px);
+  z-index: 4;
+  max-width: 65%;
+  overflow: hidden;
+}
+
+.swipe-gallery-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: none;
+  padding: 0;
+  background: rgba(255, 255, 255, 0.52);
+  transition: width 0.2s ease, background 0.2s ease, border-radius 0.2s ease;
+  flex-shrink: 0;
+}
+
+.swipe-gallery-dot.active {
+  width: 18px;
+  border-radius: 999px;
+  background: #ffffff;
+}
+
+.swipe-gallery-counter {
+  left: auto;
+  right: 12px;
+  bottom: 12px;
+  z-index: 4;
+}
+
+.swipe-gallery-thumbs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 2px 6px;
+  scrollbar-width: none;
+}
+
+.swipe-gallery-thumbs::-webkit-scrollbar {
+  display: none;
+}
+
+.swipe-gallery-thumb {
+  width: 64px;
+  height: 64px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  padding: 0;
+  border: 2px solid var(--border);
+  background: none;
+  opacity: 0.72;
+  transition: opacity 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+}
+
+.swipe-gallery-thumb.active {
+  border-color: var(--primary);
+  opacity: 1;
+}
+
+.swipe-gallery-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Hide side chevrons on narrow touch screens so photos stay uncluttered */
+@media (max-width: 1023px) and (pointer: coarse) {
+  .swipe-gallery-arrow {
+    display: none;
+  }
+}
+
+/* Fullscreen swipe lightbox */
+.swipe-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: rgba(6, 12, 18, 0.96);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.swipe-lightbox-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: calc(14px + env(safe-area-inset-top)) 16px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 10;
+}
+
+.swipe-lightbox-count {
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.swipe-lightbox-close {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.swipe-lightbox-track {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  cursor: grab;
+}
+
+.swipe-lightbox-track::-webkit-scrollbar {
+  display: none;
+}
+
+.swipe-lightbox-track.is-dragging {
+  scroll-snap-type: none;
+  scroll-behavior: auto;
+  cursor: grabbing;
+}
+
+.swipe-lightbox-slide {
+  flex: 0 0 100%;
+  width: 100%;
+  height: 100%;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 64px 0 calc(56px + env(safe-area-inset-bottom));
+}
+
+.swipe-lightbox-slide img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  user-select: none;
+  pointer-events: none;
+}
+
+.swipe-lightbox-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+}
+
+.swipe-lightbox-arrow:disabled {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.swipe-lightbox-arrow.left {
+  left: 16px;
+}
+
+.swipe-lightbox-arrow.right {
+  right: 16px;
+}
+
+.swipe-lightbox-dots {
+  bottom: calc(20px + env(safe-area-inset-bottom));
+}
+
+@media (max-width: 1023px) and (pointer: coarse) {
+  .swipe-lightbox-arrow {
+    display: none;
+  }
+}
+
+/* =====================================================================
+   SMOOTH CLOUD SYNC — Shimmer skeletons, hairline progress bar, fade-in
+   ===================================================================== */
+@keyframes sync-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes sync-bar-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(350%);
+  }
+}
+
+@keyframes cloud-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.sync-progress-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--primary-light);
+  overflow: hidden;
+  z-index: 120;
+  pointer-events: none;
+}
+
+.sync-progress-indicator {
+  height: 100%;
+  width: 32%;
+  border-radius: 999px;
+  background: var(--grad-primary);
+  animation: sync-bar-slide 1.15s ease-in-out infinite;
+}
+
+.skeleton-card {
+  cursor: default;
+  pointer-events: none;
+}
+
+.skeleton-card:hover {
+  transform: none;
+  box-shadow: 0 4px 16px rgba(20, 60, 74, 0.06);
+  border-color: var(--border);
+}
+
+.skeleton-block {
+  background: linear-gradient(
+    90deg,
+    rgba(31, 122, 114, 0.08) 25%,
+    rgba(31, 122, 114, 0.16) 50%,
+    rgba(31, 122, 114, 0.08) 75%
+  );
+  background-size: 200% 100%;
+  animation: sync-shimmer 1.35s ease-in-out infinite;
+}
+
+[data-theme='dark'] .skeleton-block {
+  background: linear-gradient(
+    90deg,
+    rgba(127, 214, 196, 0.08) 25%,
+    rgba(127, 214, 196, 0.16) 50%,
+    rgba(127, 214, 196, 0.08) 75%
+  );
+  background-size: 200% 100%;
+}
+
+.skeleton-line {
+  border-radius: 8px;
+}
+
+.cloud-fade-in {
+  animation: cloud-fade-in 0.24s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sync-progress-indicator,
+  .skeleton-block,
+  .cloud-fade-in {
+    animation: none;
+  }
+}
+
+/* Auth handoff & status callouts */
+.auth-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  font-size: 13px;
+  line-height: 1.45;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle, rgba(31, 122, 114, 0.08));
+  color: var(--text);
+}
+
+.auth-notice-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.auth-notice-info {
+  border-color: rgba(31, 122, 114, 0.32);
+  background: rgba(31, 122, 114, 0.09);
+}
+
+.auth-notice-success {
+  border-color: rgba(22, 163, 74, 0.32);
+  background: rgba(22, 163, 74, 0.09);
+}
+
+.auth-notice-warning {
+  border-color: rgba(217, 119, 6, 0.35);
+  background: rgba(217, 119, 6, 0.1);
+}
+
+[data-theme='dark'] .auth-notice-info {
+  border-color: rgba(94, 234, 212, 0.28);
+  background: rgba(45, 212, 191, 0.12);
+}
+
+[data-theme='dark'] .auth-notice-success {
+  border-color: rgba(74, 222, 128, 0.28);
+  background: rgba(74, 222, 128, 0.12);
+}
+
+[data-theme='dark'] .auth-notice-warning {
+  border-color: rgba(251, 191, 36, 0.32);
+  background: rgba(251, 191, 36, 0.12);
+}
+
 

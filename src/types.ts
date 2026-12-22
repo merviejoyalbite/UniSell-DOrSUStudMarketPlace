@@ -42,6 +42,7 @@ export type ImageSource = 'camera' | 'gallery';
 
 export interface User {
   id: number;
+  uid?: string;
   name: string;
   email: string;
   course: string;
@@ -61,6 +62,7 @@ export interface StoredUser extends User {
 
 export interface Listing {
   id: number;
+  docId?: string;
   title: string;
   description: string;
   price: number;
@@ -76,6 +78,7 @@ export interface Listing {
   imageSources?: ImageSource[];
   imageType?: 'sample' | 'camera' | null;
   sellerId: number;
+  sellerUid?: string;
   sellerName: string;
   sellerCourse: string;
   sellerYearLevel: string;
@@ -96,9 +99,13 @@ export type ReservationStatus = (typeof RESERVATION_STATUSES)[number];
 
 export interface Reservation {
   id: number;
+  docId?: string;
   listingId: number;
+  listingDocId?: string;
   buyerId: number;
+  buyerUid?: string;
   sellerId: number;
+  sellerUid?: string;
   buyerName: string;
   buyerCourse: string;
   buyerYearLevel: string;
@@ -117,7 +124,9 @@ export type NotificationTarget = 'listing' | 'dashboard' | 'shop' | 'review' | '
 
 export interface AppNotification {
   id: number;
+  docId?: string;
   userId: number;
+  userUid?: string;
   title: string;
   detail: string;
   tone: NotificationTone;
@@ -131,9 +140,13 @@ export interface AppNotification {
 
 export interface Chat {
   id: number;
+  docId?: string;
   listingId: number;
+  listingDocId?: string;
   buyerId: number;
+  buyerUid?: string;
   sellerId: number;
+  sellerUid?: string;
   buyerName: string;
   sellerName: string;
   listingTitle: string;
@@ -143,13 +156,18 @@ export interface Chat {
   listingStatus: ListingStatus;
   createdAt: string;
   updatedAt: string;
+  lastMessage?: string;
+  lastMessageAt?: string;
   sample?: boolean;
 }
 
 export interface ChatMessage {
   id: number;
+  docId?: string;
   chatId: number;
+  chatDocId?: string;
   senderId: number;
+  senderUid?: string;
   body: string;
   createdAt: string;
   read: boolean;
@@ -172,11 +190,14 @@ export type ReviewTag = (typeof REVIEW_TAGS)[number];
 
 export interface Review {
   id: number;
+  docId?: string;
   listingId: number;
   reservationId: number;
   reviewerId: number;
+  reviewerUid?: string;
   reviewerName: string;
   revieweeId: number;
+  revieweeUid?: string;
   revieweeName: string;
   rating: number;
   tags: ReviewTag[];
@@ -199,12 +220,16 @@ export type ReportStatus = 'pending' | 'resolved' | 'dismissed';
 
 export interface ListingReport {
   id: number;
+  docId?: string;
   listingId: number;
+  listingDocId?: string;
   listingTitle: string;
   listingImage: string | null;
   sellerId: number;
+  sellerUid?: string;
   sellerName: string;
   reporterId: number;
+  reporterUid?: string;
   reporterName: string;
   reporterEmail: string;
   reason: ReportReason;

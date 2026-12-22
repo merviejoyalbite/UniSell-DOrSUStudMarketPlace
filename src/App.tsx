@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Bell,
   Heart,
@@ -16,9 +16,10 @@ import { BrandMark } from './components/BrandMark';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { SyncProgressBar } from './components/Skeletons';
 import { StoreProvider, useStore } from './context/StoreContext';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
-import { ToastProvider } from './context/ToastContext';
+import { ToastProvider, useToast } from './context/ToastContext';
 import { AdminPortalApp } from './pages/AdminPortalApp';
 import { LoginPage, SignUpPage, WelcomePage } from './pages/AuthPages';
 import { ListingDetailsPage } from './pages/ListingDetailsPage';
@@ -44,33 +45,144 @@ function isAdminPath(): boolean {
 }
 
 function StudentAppShell({ onOpenAdminPortal }: { onOpenAdminPortal: () => void }) {
-  const { user, unreadNotifications, unreadMessages } = useStore();
+  const { user, unreadNotifications, unreadMessages, isSyncingCloud } = useStore();
   const { resolved, toggle } = useTheme();
+  const { showToast } = useToast();
 
   const [authView, setAuthView] = useState<'welcome' | 'login' | 'signup'>('welcome');
   const [pendingLoginEmail, setPendingLoginEmail] = useState('');
+  const [pendingSignupEmail, setPendingSignupEmail] = useState('');
+  const [loginNotice, setLoginNotice] = useState<'created' | 'exists' | null>(null);
   const [route, setRoute] = useState<RouteName>('home');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedListingId, setSelectedListingId] = useState<number | null>(null);
   const [editListingId, setEditListingId] = useState<number | null>(null);
   const [selectedChatId, setSelectedChatId] = useState<number | null>(null);
 
+  const navStackRef = useRef<RouteName[]>([]);
+  const lastBackPressRef = useRef(0);
+  const isExitingRef = useRef(false);
+  const stateRef = useRef({ user, authView, route });
+  stateRef.current = { user, authView, route };
+
+  const pushHistoryGuard = () => {
+    if (typeof window === 'undefined' || isAdminPath()) return;
+    if (!window.history.state?.unisellGuard) {
+      window.history.pushState({ unisellGuard: true }, '', window.location.href);
+    }
+  };
+
+  useEffect(() => {
+    navStackRef.current = [];
+    lastBackPressRef.current = 0;
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    pushHistoryGuard();
+
+    const handlePopState = (e: PopStateEvent) => {
+      if (isAdminPath() || isExitingRef.current) return;
+      if ((e.state as { unisellGuard?: boolean } | null)?.unisellGuard) return;
+
+      const current = stateRef.current;
+
+      // Signed-out screens: return from Login/SignUp to Welcome first.
+      if (!current.user) {
+        if (current.authView !== 'welcome') {
+          lastBackPressRef.current = 0;
+          setPendingLoginEmail('');
+          setPendingSignupEmail('');
+          setLoginNotice(null);
+          setAuthView('welcome');
+          pushHistoryGuard();
+          return;
+        }
+      } else if (current.route !== 'home') {
+        lastBackPressRef.current = 0;
+        const prev = navStackRef.current.pop();
+        const fallback: RouteName =
+          current.route === 'chat'
+            ? 'messages'
+            : current.route === 'edit-profile' || current.route === 'settings'
+              ? 'profile'
+              : 'home';
+        setRoute(prev && prev !== current.route ? prev : fallback);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        pushHistoryGuard();
+        return;
+      }
+
+      // Root screen (Home or Welcome): require 2 Back presses within 2 seconds to exit.
+      const now = Date.now();
+      if (now - lastBackPressRef.current < 2000) {
+        lastBackPressRef.current = 0;
+        isExitingRef.current = true;
+        window.history.back();
+        window.setTimeout(() => {
+          isExitingRef.current = false;
+        }, 600);
+        return;
+      }
+
+      lastBackPressRef.current = now;
+      showToast('Press back again to exit', 'info');
+      pushHistoryGuard();
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+    };
+  }, [showToast]);
+
+  const navigateTo = (next: RouteName) => {
+    lastBackPressRef.current = 0;
+    if (next === 'home') {
+      navStackRef.current = [];
+    } else if (next !== route) {
+      const stack = navStackRef.current;
+      if (stack[stack.length - 1] !== route) {
+        stack.push(route);
+        if (stack.length > 20) stack.shift();
+      }
+    }
+    setRoute(next);
+    pushHistoryGuard();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const goBack = (fallback: RouteName = 'home') => {
+    lastBackPressRef.current = 0;
+    const prev = navStackRef.current.pop();
+    setRoute(prev && prev !== route ? prev : fallback);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   if (!user) {
     if (authView === 'login') {
       return (
         <LoginPage
-          key={pendingLoginEmail || 'login'}
+          key={`${pendingLoginEmail}-${loginNotice ?? 'default'}`}
           initialEmail={pendingLoginEmail}
+          notice={loginNotice}
           onBack={() => {
             setPendingLoginEmail('');
+            setLoginNotice(null);
             setAuthView('welcome');
           }}
-          onSignup={() => {
+          onSignup={(prefillEmail) => {
             setPendingLoginEmail('');
+            setLoginNotice(null);
+            setPendingSignupEmail(prefillEmail ?? '');
             setAuthView('signup');
           }}
           onSuccess={(role) => {
             setPendingLoginEmail('');
+            setPendingSignupEmail('');
+            setLoginNotice(null);
+            navStackRef.current = [];
+            lastBackPressRef.current = 0;
             if (role === 'admin') {
               onOpenAdminPortal();
             } else {
@@ -83,10 +195,28 @@ function StudentAppShell({ onOpenAdminPortal }: { onOpenAdminPortal: () => void 
     if (authView === 'signup') {
       return (
         <SignUpPage
-          onBack={() => setAuthView('welcome')}
-          onLogin={() => setAuthView('login')}
+          key={pendingSignupEmail || 'signup'}
+          initialEmail={pendingSignupEmail}
+          onBack={() => {
+            setPendingSignupEmail('');
+            setAuthView('welcome');
+          }}
+          onLogin={() => {
+            setPendingLoginEmail(pendingSignupEmail);
+            setLoginNotice(null);
+            setPendingSignupEmail('');
+            setAuthView('login');
+          }}
+          onAlreadyRegistered={(existingEmail) => {
+            setPendingSignupEmail('');
+            setPendingLoginEmail(existingEmail);
+            setLoginNotice('exists');
+            setAuthView('login');
+          }}
           onSuccess={(registeredEmail) => {
+            setPendingSignupEmail('');
             setPendingLoginEmail(registeredEmail);
+            setLoginNotice('created');
             setAuthView('login');
           }}
         />
@@ -94,8 +224,16 @@ function StudentAppShell({ onOpenAdminPortal }: { onOpenAdminPortal: () => void 
     }
     return (
       <WelcomePage
-        onLogin={() => setAuthView('login')}
-        onSignup={() => setAuthView('signup')}
+        onLogin={() => {
+          setPendingLoginEmail('');
+          setLoginNotice(null);
+          setAuthView('login');
+        }}
+        onSignup={() => {
+          setPendingSignupEmail('');
+          setLoginNotice(null);
+          setAuthView('signup');
+        }}
         onOpenAdminPortal={onOpenAdminPortal}
       />
     );
@@ -103,31 +241,26 @@ function StudentAppShell({ onOpenAdminPortal }: { onOpenAdminPortal: () => void 
 
   const openListing = (id: number) => {
     setSelectedListingId(id);
-    setRoute('details');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    navigateTo('details');
   };
 
   const openSearch = (initial = '') => {
     setSearchQuery(initial);
-    setRoute('search');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    navigateTo('search');
   };
 
   const openPost = (editId: number | null = null) => {
     setEditListingId(editId);
-    setRoute('post');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    navigateTo('post');
   };
 
   const openChat = (chatId: number) => {
     setSelectedChatId(chatId);
-    setRoute('chat');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    navigateTo('chat');
   };
 
   const go = (next: RouteName) => {
-    setRoute(next);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    navigateTo(next);
   };
 
   const handleNotificationTarget = (n: AppNotification) => {
@@ -144,6 +277,7 @@ function StudentAppShell({ onOpenAdminPortal }: { onOpenAdminPortal: () => void 
 
   return (
     <div className={`app-shell ${isFocusedView ? 'app-shell-focused' : ''}`}>
+      <SyncProgressBar active={isSyncingCloud} />
       {/* Student Sidebar (Desktop Preview) */}
       <aside className="sidebar" aria-label="Student navigation">
         <BrandMark onClick={() => go('home')} />
@@ -246,7 +380,7 @@ function StudentAppShell({ onOpenAdminPortal }: { onOpenAdminPortal: () => void 
         {route === 'details' && selectedListingId !== null && (
           <ListingDetailsPage
             listingId={selectedListingId}
-            onBack={() => go('home')}
+            onBack={() => goBack('home')}
             onEdit={(id) => openPost(id)}
             onOpenChat={openChat}
           />
@@ -256,7 +390,7 @@ function StudentAppShell({ onOpenAdminPortal }: { onOpenAdminPortal: () => void 
           <PostListingPage
             key={editListingId ?? 'new'}
             editId={editListingId}
-            onBack={() => go('home')}
+            onBack={() => goBack('home')}
             onPublished={(id) => openListing(id)}
           />
         )}
@@ -270,7 +404,7 @@ function StudentAppShell({ onOpenAdminPortal }: { onOpenAdminPortal: () => void 
         {route === 'chat' && selectedChatId !== null && (
           <ChatPage
             chatId={selectedChatId}
-            onBack={() => go('messages')}
+            onBack={() => goBack('messages')}
             onOpenListing={openListing}
           />
         )}
@@ -296,9 +430,9 @@ function StudentAppShell({ onOpenAdminPortal }: { onOpenAdminPortal: () => void 
           />
         )}
 
-        {route === 'edit-profile' && <EditProfilePage onBack={() => go('profile')} />}
+        {route === 'edit-profile' && <EditProfilePage onBack={() => goBack('profile')} />}
 
-        {route === 'settings' && <SettingsPage onBack={() => go('profile')} />}
+        {route === 'settings' && <SettingsPage onBack={() => goBack('profile')} />}
       </main>
 
       {/* Mobile Bottom Tab Bar — Native Android Style */}

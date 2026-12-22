@@ -48,11 +48,41 @@ export function PostListingPage({
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
     if (!files.length) return;
+    const remainingSlots = Math.max(0, 5 - images.length);
+    if (remainingSlots === 0) {
+      showToast('You can upload up to 5 photos per listing.', 'error');
+      e.target.value = '';
+      return;
+    }
+    const batch = files.slice(0, remainingSlots);
+    const trimmedCount = files.length - batch.length;
     try {
-      const compressed = await Promise.all(files.map((f) => compressImageFile(f, 720, 0.68)));
-      setImages((prev) => [...prev, ...compressed]);
-      setImageSources((prev) => [...prev, ...files.map((): ImageSource => 'gallery')]);
-      setErrors((prev) => ({ ...prev, images: '' }));
+      const processed: string[] = [];
+      let skippedOversized = 0;
+      for (const file of batch) {
+        let dataUrl = await compressImageFile(file, 500, 0.55);
+        if (dataUrl.length > 150000) {
+          dataUrl = await compressImageFile(file, 380, 0.45);
+        }
+        if (dataUrl.length > 150000) {
+          skippedOversized += 1;
+          continue;
+        }
+        processed.push(dataUrl);
+      }
+      if (processed.length > 0) {
+        setImages((prev) => [...prev, ...processed]);
+        setImageSources((prev) => [...prev, ...processed.map((): ImageSource => 'gallery')]);
+        setErrors((prev) => ({ ...prev, images: '' }));
+      }
+      if (trimmedCount > 0) {
+        showToast('Up to 5 photos are saved per listing so they sync fast across devices.', 'info');
+      } else if (skippedOversized > 0) {
+        showToast(
+          `${skippedOversized} photo${skippedOversized > 1 ? 's were' : ' was'} too large to upload. Try a smaller image.`,
+          'error',
+        );
+      }
     } catch {
       showToast('Could not read one or more selected images.', 'error');
     }
@@ -145,9 +175,9 @@ export function PostListingPage({
       <form onSubmit={handleSubmit} className="card-solid stack-lg">
         {/* Photos */}
         <div className="field">
-          <span className="field-label">Photos ({images.length})</span>
+          <span className="field-label">Photos ({images.length} / 5)</span>
           <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-            Add as many photos as you want. Tap the star to choose your cover photo.
+            Add up to 5 photos. Tap the star to choose your cover photo.
           </span>
           <div className="row-wrap" style={{ gap: 12 }}>
             {images.map((src, idx) => (

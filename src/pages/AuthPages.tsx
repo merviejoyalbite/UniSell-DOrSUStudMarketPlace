@@ -8,6 +8,8 @@ import {
   EyeOff,
   KeyRound,
   Check,
+  CheckCircle2,
+  AlertCircle,
   Circle,
 } from 'lucide-react';
 import { BrandMark } from '../components/BrandMark';
@@ -499,13 +501,15 @@ export function WelcomePage({
 
 export function LoginPage({
   initialEmail = '',
+  notice = null,
   onBack,
   onSignup,
   onSuccess,
 }: {
   initialEmail?: string;
+  notice?: 'created' | 'exists' | null;
   onBack: () => void;
-  onSignup: () => void;
+  onSignup: (prefillEmail?: string) => void;
   onSuccess: (role?: 'student' | 'admin') => void;
 }) {
   const { login, loginWithGoogle, resetPassword } = useStore();
@@ -515,6 +519,7 @@ export function LoginPage({
   const [showPw, setShowPw] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [needsSignupEmail, setNeedsSignupEmail] = useState<string | null>(null);
   const [forgotMode, setForgotMode] = useState(false);
   const [resetStudentId, setResetStudentId] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -559,14 +564,17 @@ export function LoginPage({
 
   const handleGoogleLogin = async () => {
     setError(null);
+    setNeedsSignupEmail(null);
     setGoogleLoading(true);
     const res = await loginWithGoogle();
     setGoogleLoading(false);
     if (!res.ok) {
-      setError(res.error);
       if (res.needsSignup) {
-        showToast('Please sign up first before using Google sign-in.', 'error');
+        setNeedsSignupEmail(res.email ?? '');
+        showToast('Create your account first, then log in with Google.', 'info');
+        return;
       }
+      setError(res.error);
       return;
     }
     showToast(`Welcome back, ${res.user.name.split(' ')[0]}!`, 'success');
@@ -575,6 +583,8 @@ export function LoginPage({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (googleLoading) return;
+    setNeedsSignupEmail(null);
     const emailErr = validateSchoolEmail(email);
     if (emailErr) {
       setError(emailErr);
@@ -793,6 +803,52 @@ export function LoginPage({
             </p>
           </div>
 
+          {notice === 'created' && initialEmail && !needsSignupEmail && (
+            <div className="auth-notice auth-notice-success" role="status">
+              <div className="auth-notice-row">
+                <CheckCircle2 size={16} color="var(--success)" style={{ flexShrink: 0, marginTop: 2 }} />
+                <span>
+                  Account created for <strong>{initialEmail}</strong>. Tap{' '}
+                  <strong>Log in with Google</strong> below to activate permanent sync across Web
+                  and Android.
+                </span>
+              </div>
+            </div>
+          )}
+
+          {notice === 'exists' && initialEmail && !needsSignupEmail && (
+            <div className="auth-notice auth-notice-info" role="status">
+              <div className="auth-notice-row">
+                <ShieldCheck size={16} color="var(--primary)" style={{ flexShrink: 0, marginTop: 2 }} />
+                <span>
+                  <strong>{initialEmail}</strong> is already registered. Tap{' '}
+                  <strong>Log in with Google</strong> below to sign in right away.
+                </span>
+              </div>
+            </div>
+          )}
+
+          {needsSignupEmail !== null && (
+            <div className="auth-notice auth-notice-warning" role="alert">
+              <div className="auth-notice-row">
+                <AlertCircle size={16} color="var(--warning)" style={{ flexShrink: 0, marginTop: 2 }} />
+                <span>
+                  No UniSell account found for{' '}
+                  <strong>{needsSignupEmail || 'this Google account'}</strong> yet. Create your
+                  account first, then log in with Google.
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => onSignup(needsSignupEmail || email.trim())}
+                style={{ alignSelf: 'flex-start' }}
+              >
+                <UserPlus size={15} /> Create account
+              </button>
+            </div>
+          )}
+
           <form onSubmit={handleSubmit} className="stack">
             <div className="field">
               <label className="field-label" htmlFor="login-email">
@@ -805,9 +861,11 @@ export function LoginPage({
                 className="input"
                 placeholder="name@dorsu.edu.ph"
                 value={email}
+                disabled={googleLoading}
                 onChange={(e) => {
                   setEmail(e.target.value);
                   setError(null);
+                  setNeedsSignupEmail(null);
                 }}
               />
             </div>
@@ -822,6 +880,7 @@ export function LoginPage({
                   onClick={() => {
                     setForgotMode(true);
                     setError(null);
+                    setNeedsSignupEmail(null);
                   }}
                   style={{
                     background: 'none',
@@ -844,6 +903,7 @@ export function LoginPage({
                   style={{ paddingRight: 44 }}
                   placeholder="Enter your password"
                   value={password}
+                  disabled={googleLoading}
                   onChange={(e) => {
                     setPassword(e.target.value);
                     setError(null);
@@ -871,7 +931,11 @@ export function LoginPage({
 
             {error && <p className="field-error">{error}</p>}
 
-            <button type="submit" className="btn btn-primary btn-lg btn-full">
+            <button
+              type="submit"
+              className="btn btn-primary btn-lg btn-full"
+              disabled={googleLoading}
+            >
               <LogIn size={18} /> Log in
             </button>
           </form>
@@ -889,14 +953,15 @@ export function LoginPage({
           />
 
           <p style={{ fontSize: 11.5, textAlign: 'center', color: 'var(--text-muted)' }}>
-            Already signed up? Use your official <strong>@dorsu.edu.ph</strong> account.
+            First time here? Create an account first, then log in with Google using your{' '}
+            <strong>@dorsu.edu.ph</strong> email to save &amp; sync across Web and Android.
           </p>
 
           <p style={{ fontSize: 13, textAlign: 'center', color: 'var(--text-muted)' }}>
             New to UniSell?{' '}
             <button
               type="button"
-              onClick={onSignup}
+              onClick={() => onSignup(email.trim())}
               style={{
                 background: 'none',
                 border: 'none',
@@ -915,19 +980,23 @@ export function LoginPage({
 }
 
 export function SignUpPage({
+  initialEmail = '',
   onBack,
   onLogin,
+  onAlreadyRegistered,
   onSuccess,
 }: {
+  initialEmail?: string;
   onBack: () => void;
   onLogin: () => void;
+  onAlreadyRegistered?: (email: string) => void;
   onSuccess: (registeredEmail: string) => void;
 }) {
   const { signup } = useStore();
   const { showToast } = useToast();
   const [name, setName] = useState('');
   const [studentId, setStudentId] = useState('');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(initialEmail);
   const [course, setCourse] = useState<string>(COURSES[0]);
   const [yearLevel, setYearLevel] = useState<string>(YEAR_LEVELS[0]);
   const [password, setPassword] = useState('');
@@ -935,9 +1004,11 @@ export function SignUpPage({
   const [showPw, setShowPw] = useState(false);
   const [showConfirmPw, setShowConfirmPw] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [existingEmail, setExistingEmail] = useState<string | null>(null);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    setExistingEmail(null);
     const nameErr = validateFullName(name);
     if (nameErr) return setError(nameErr);
     const idErr = validateStudentId(studentId);
@@ -950,8 +1021,18 @@ export function SignUpPage({
     if (password !== confirmPassword) return setError('Passwords do not match.');
 
     const res = signup({ name, email, password, course, yearLevel, studentId });
-    if (!res.ok) return setError(res.error);
-    showToast('Account created! Please log in to continue.', 'success');
+    if (!res.ok) {
+      if (res.alreadyRegistered && res.email) {
+        if (onAlreadyRegistered) {
+          showToast('Already registered — sign in with Google to continue.', 'info');
+          onAlreadyRegistered(res.email);
+          return;
+        }
+        setExistingEmail(res.email);
+      }
+      return setError(res.error);
+    }
+    showToast('Account created! Log in with Google using this email to save & sync your account.', 'success');
     onSuccess(res.user.email);
   };
 
@@ -1148,7 +1229,24 @@ export function SignUpPage({
                 ))}
             </div>
 
-            {error && <p className="field-error">{error}</p>}
+            {existingEmail && (
+              <div className="auth-notice auth-notice-info" role="status">
+                <span>
+                  <strong>{existingEmail}</strong> is already registered. You can sign in directly
+                  with Google.
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={onLogin}
+                  style={{ alignSelf: 'flex-start' }}
+                >
+                  <LogIn size={15} /> Go to Log in
+                </button>
+              </div>
+            )}
+
+            {error && !existingEmail && <p className="field-error">{error}</p>}
 
             <button type="submit" className="btn btn-primary btn-lg btn-full">
               <UserPlus size={18} /> Create account

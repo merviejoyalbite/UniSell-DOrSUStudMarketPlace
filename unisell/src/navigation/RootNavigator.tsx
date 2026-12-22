@@ -2,11 +2,14 @@ import {
   DarkTheme,
   DefaultTheme,
   NavigationContainer,
+  useNavigationContainerRef,
   type Theme,
 } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
+import { BackHandler, Platform } from 'react-native';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { ChatScreen } from '../screens/ChatScreen';
 import { DesignSystemScreen } from '../screens/DesignSystemScreen';
 import { EditProfileScreen } from '../screens/EditProfileScreen';
@@ -40,6 +43,50 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
 export function RootNavigator() {
   const { status } = useAuth();
   const { colors, isDark } = useTheme();
+  const { showToast } = useToast();
+  const navigationRef = useNavigationContainerRef<RootStackParamList>();
+  const lastBackPressRef = useRef(0);
+
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!navigationRef.isReady()) return false;
+
+      if (navigationRef.canGoBack()) {
+        lastBackPressRef.current = 0;
+        navigationRef.goBack();
+        return true;
+      }
+
+      const rootState = navigationRef.getRootState();
+      const activeRoot = rootState?.routes[rootState.index];
+      const nestedState = activeRoot?.state;
+      const activeTab =
+        nestedState && typeof nestedState.index === 'number'
+          ? nestedState.routes[nestedState.index]?.name
+          : undefined;
+
+      if (activeRoot?.name === 'Main' && activeTab && activeTab !== 'Home') {
+        lastBackPressRef.current = 0;
+        navigationRef.navigate('Main', { screen: 'Home' });
+        return true;
+      }
+
+      const now = Date.now();
+      if (now - lastBackPressRef.current < 2000) {
+        lastBackPressRef.current = 0;
+        BackHandler.exitApp();
+        return true;
+      }
+
+      lastBackPressRef.current = now;
+      showToast('Press back again to exit');
+      return true;
+    });
+
+    return () => subscription.remove();
+  }, [navigationRef, showToast]);
 
   const navigationTheme = useMemo<Theme>(() => {
     const base = isDark ? DarkTheme : DefaultTheme;
@@ -62,7 +109,7 @@ export function RootNavigator() {
   }
 
   return (
-    <NavigationContainer theme={navigationTheme}>
+    <NavigationContainer ref={navigationRef} theme={navigationTheme}>
       <Stack.Navigator
         screenOptions={{
           headerShown: false,

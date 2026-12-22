@@ -18,6 +18,7 @@ import {
 import { Avatar } from '../components/Avatar';
 import { CategoryIcon, getCategoryStyle } from '../components/CategoryMeta';
 import { Modal } from '../components/Modal';
+import { SwipeableGallery } from '../components/SwipeableGallery';
 import { useStore } from '../context/StoreContext';
 import { useToast } from '../context/ToastContext';
 import { MEETUP_SPOTS, REPORT_REASONS, REVIEW_TAGS } from '../types';
@@ -55,6 +56,7 @@ export function ListingDetailsPage({
     getOrCreateChat,
     submitReview,
     createReport,
+    isSyncingCloud,
   } = useStore();
   const { showToast } = useToast();
 
@@ -115,6 +117,22 @@ export function ListingDetailsPage({
   }, [db.reports, listing, user]);
 
   if (!listing) {
+    if (isSyncingCloud) {
+      return (
+        <div className="container stack" aria-busy="true" aria-label="Loading listing">
+          <div className="skeleton-line skeleton-block" style={{ width: 96, height: 34, borderRadius: 999 }} />
+          <div className="two-col">
+            <div className="card skeleton-block" style={{ aspectRatio: '1 / 1', borderRadius: 20 }} />
+            <div className="stack">
+              <div className="skeleton-line skeleton-block" style={{ width: '40%', height: 22 }} />
+              <div className="skeleton-line skeleton-block" style={{ width: '55%', height: 34 }} />
+              <div className="skeleton-line skeleton-block" style={{ width: '88%', height: 26 }} />
+              <div className="skeleton-line skeleton-block" style={{ width: '100%', height: 84, borderRadius: 16 }} />
+            </div>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="container stack">
         <button type="button" className="btn btn-ghost btn-sm" onClick={onBack} style={{ width: 'fit-content' }}>
@@ -157,7 +175,6 @@ export function ListingDetailsPage({
     : listing.image
       ? [listing.image]
       : [];
-  const currentImg = photos[activePhoto] ?? photos[0] ?? null;
   const currentSrc = listing.imageSources?.[activePhoto];
   const sellerUser = db.users.find((u) => u.id === listing.sellerId);
 
@@ -264,93 +281,57 @@ export function ListingDetailsPage({
       <div className="two-col">
         {/* Left: Gallery */}
         <div className="stack-sm detail-gallery-col">
-          <div
-            className="card detail-gallery-frame"
-            style={{
-              padding: 0,
-              overflow: 'hidden',
-              position: 'relative',
-              background: catStyle.tint,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <div className="detail-overlay-actions">
-              <button
-                type="button"
-                className="detail-float-btn"
-                onClick={onBack}
-                aria-label="Back"
-              >
-                <ArrowLeft size={20} />
-              </button>
-              {!isOwner && (
-                <button
-                  type="button"
-                  className="detail-float-btn"
-                  onClick={() => toggleFavorite(listing.id)}
-                  aria-label={isSaved ? 'Unsave listing' : 'Save listing'}
-                  style={{ color: isSaved ? 'var(--favorite)' : undefined }}
-                >
-                  <Heart size={20} fill={isSaved ? 'currentColor' : 'none'} />
-                </button>
-              )}
-            </div>
-            {currentImg ? (
-              <img
-                src={currentImg}
-                alt={listing.title}
-                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-              />
-            ) : (
+          <SwipeableGallery
+            photos={photos}
+            title={listing.title}
+            activeIndex={activePhoto}
+            onIndexChange={setActivePhoto}
+            background={catStyle.tint}
+            emptyFallback={
               <span style={{ color: catStyle.color }}>
                 <CategoryIcon category={listing.category} size={64} />
               </span>
-            )}
-            {currentSrc && listing.imageType !== 'sample' && (
-              <span className="sample-badge" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                <Camera size={11} /> {currentSrc === 'camera' ? 'Taken with camera' : 'From gallery'}
-              </span>
-            )}
-            {photos.length > 1 && (
-              <span
-                className="sample-badge"
-                style={{ left: 'auto', right: 12, bottom: 12 }}
-              >
-                {activePhoto + 1} / {photos.length}
-              </span>
-            )}
-            {listing.status === 'sold' && (
-              <div className="sold-ribbon">
-                <span>SOLD</span>
-              </div>
-            )}
-          </div>
-
-          {photos.length > 1 && (
-            <div className="row" style={{ overflowX: 'auto', paddingBottom: 4 }}>
-              {photos.map((p, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => setActivePhoto(idx)}
-                  style={{
-                    width: 64,
-                    height: 64,
-                    flexShrink: 0,
-                    borderRadius: 12,
-                    overflow: 'hidden',
-                    padding: 0,
-                    border: idx === activePhoto ? '2px solid var(--primary)' : '1px solid var(--border)',
-                    background: 'none',
-                  }}
-                >
-                  <img src={p} alt={`Photo ${idx + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                </button>
-              ))}
-            </div>
-          )}
+            }
+            overlay={
+              <>
+                <div className="detail-overlay-actions">
+                  <button
+                    type="button"
+                    className="detail-float-btn"
+                    onClick={onBack}
+                    aria-label="Back"
+                  >
+                    <ArrowLeft size={20} />
+                  </button>
+                  {!isOwner && (
+                    <button
+                      type="button"
+                      className="detail-float-btn"
+                      onClick={() => toggleFavorite(listing.id)}
+                      aria-label={isSaved ? 'Unsave listing' : 'Save listing'}
+                      style={{ color: isSaved ? 'var(--favorite)' : undefined }}
+                    >
+                      <Heart size={20} fill={isSaved ? 'currentColor' : 'none'} />
+                    </button>
+                  )}
+                </div>
+                {currentSrc && listing.imageType !== 'sample' && (
+                  <span
+                    className="sample-badge"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 4, zIndex: 4 }}
+                  >
+                    <Camera size={11} />{' '}
+                    {currentSrc === 'camera' ? 'Taken with camera' : 'From gallery'}
+                  </span>
+                )}
+                {listing.status === 'sold' && (
+                  <div className="sold-ribbon" style={{ zIndex: 5 }}>
+                    <span>SOLD</span>
+                  </div>
+                )}
+              </>
+            }
+          />
         </div>
 
         {/* Right: Info & Actions */}

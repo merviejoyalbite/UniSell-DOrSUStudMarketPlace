@@ -71,6 +71,12 @@
           "minLength": 5,
           "maxLength": 254
         },
+        "studentId": {
+          "type": "string",
+          "description": "Optional DOrSU student ID number (PII).",
+          "minLength": 1,
+          "maxLength": 32
+        },
         "provider": {
           "type": "string",
           "description": "Authentication provider identifier.",
@@ -100,6 +106,283 @@
         }
       },
       "required": ["enabled"]
+    },
+    "Listing": {
+      "title": "Listing",
+      "description": "Student marketplace item synced across Web, Android PWA, and Admin Portal.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "legacyId": { "type": "number" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "price": { "type": "number" },
+        "category": { "type": "string", "enum": ["Textbooks", "Uniforms", "Gadgets", "Dorm Items", "Food", "Others"] },
+        "condition": { "type": "string", "enum": ["New", "Used"] },
+        "status": { "type": "string", "enum": ["available", "reserved", "sold"] },
+        "approvalStatus": { "type": "string", "enum": ["pending", "approved", "declined"] },
+        "declineReason": { "type": "string", "maxLength": 500 },
+        "reviewedBy": { "type": "string", "maxLength": 80 },
+        "meetupSpot": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "image": { "type": "string", "maxLength": 200000 },
+        "images": { "type": "array", "description": "Up to 5 compressed listing photo data URLs synced across devices." },
+        "imageType": { "type": "string", "enum": ["sample", "camera"] },
+        "sellerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerId": { "type": "number" },
+        "sellerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "sellerCourse": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "sellerYearLevel": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "legacyId",
+        "title",
+        "description",
+        "price",
+        "category",
+        "condition",
+        "status",
+        "approvalStatus",
+        "meetupSpot",
+        "sellerUid",
+        "sellerId",
+        "sellerName",
+        "sellerCourse",
+        "sellerYearLevel",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Reservation": {
+      "title": "Reservation",
+      "description": "Buyer-to-seller campus meet-up reservation request.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "legacyId": { "type": "number" },
+        "listingId": { "type": "number" },
+        "listingDocId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "listingTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "buyerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "buyerId": { "type": "number" },
+        "buyerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "buyerCourse": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "buyerYearLevel": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "sellerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerId": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined", "cancelled", "completed"] },
+        "meetupSpot": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "meetupAt": { "type": "string", "maxLength": 64 },
+        "note": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "legacyId",
+        "listingId",
+        "listingDocId",
+        "listingTitle",
+        "buyerUid",
+        "buyerId",
+        "buyerName",
+        "buyerCourse",
+        "buyerYearLevel",
+        "sellerUid",
+        "sellerId",
+        "status",
+        "meetupSpot",
+        "meetupAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Chat": {
+      "title": "Chat",
+      "description": "Conversation thread between a buyer and seller about a listing.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "legacyId": { "type": "number" },
+        "listingId": { "type": "number" },
+        "listingDocId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "buyerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "buyerId": { "type": "number" },
+        "buyerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "sellerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerId": { "type": "number" },
+        "sellerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "listingTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "listingPrice": { "type": "number" },
+        "listingImage": { "type": "string", "maxLength": 200000 },
+        "listingCategory": { "type": "string", "enum": ["Textbooks", "Uniforms", "Gadgets", "Dorm Items", "Food", "Others"] },
+        "listingStatus": { "type": "string", "enum": ["available", "reserved", "sold"] },
+        "lastMessage": { "type": "string", "maxLength": 1000 },
+        "lastMessageAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "legacyId",
+        "listingId",
+        "listingDocId",
+        "buyerUid",
+        "buyerId",
+        "buyerName",
+        "sellerUid",
+        "sellerId",
+        "sellerName",
+        "listingTitle",
+        "listingPrice",
+        "listingCategory",
+        "listingStatus",
+        "lastMessage",
+        "lastMessageAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Single message inside a buyer-seller chat thread.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "legacyId": { "type": "number" },
+        "chatId": { "type": "number" },
+        "chatDocId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "number" },
+        "body": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "legacyId", "chatId", "chatDocId", "senderUid", "senderId", "body", "read", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Per-user marketplace notification.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "legacyId": { "type": "number" },
+        "userUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "number" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "detail": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "tone": { "type": "string", "enum": ["teal", "green", "amber", "blue"] },
+        "target": { "type": "string", "enum": ["listing", "dashboard", "shop", "review", "admin", "none"] },
+        "listingId": { "type": "number" },
+        "reservationId": { "type": "number" },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "legacyId", "userUid", "userId", "title", "detail", "tone", "target", "read", "createdAt"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Completed meet-up rating and review.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "legacyId": { "type": "number" },
+        "listingId": { "type": "number" },
+        "reservationId": { "type": "number" },
+        "reviewerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reviewerId": { "type": "number" },
+        "reviewerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "revieweeUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "revieweeId": { "type": "number" },
+        "revieweeName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "rating": { "type": "number" },
+        "tags": { "type": "array" },
+        "comment": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "legacyId",
+        "listingId",
+        "reservationId",
+        "reviewerUid",
+        "reviewerId",
+        "reviewerName",
+        "revieweeUid",
+        "revieweeId",
+        "revieweeName",
+        "rating",
+        "tags",
+        "comment",
+        "createdAt"
+      ]
+    },
+    "ListingReport": {
+      "title": "ListingReport",
+      "description": "Student-submitted listing report for admin moderation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "legacyId": { "type": "number" },
+        "listingId": { "type": "number" },
+        "listingDocId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "listingTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "listingImage": { "type": "string", "maxLength": 200000 },
+        "sellerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerId": { "type": "number" },
+        "sellerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "reporterUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterId": { "type": "number" },
+        "reporterName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "reporterEmail": { "type": "string", "minLength": 5, "maxLength": 254 },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "Misleading or fake item",
+            "Inappropriate content",
+            "Scam or suspicious seller",
+            "Overpriced or duplicate post",
+            "Prohibited campus item",
+            "Other"
+          ]
+        },
+        "details": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["pending", "resolved", "dismissed"] },
+        "adminNote": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "resolvedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "legacyId",
+        "listingId",
+        "listingDocId",
+        "listingTitle",
+        "sellerUid",
+        "sellerId",
+        "sellerName",
+        "reporterUid",
+        "reporterId",
+        "reporterName",
+        "reporterEmail",
+        "reason",
+        "details",
+        "status",
+        "createdAt"
+      ]
+    },
+    "UserFavorites": {
+      "title": "UserFavorites",
+      "description": "Owner-only synced list of saved marketplace listing IDs.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "listingIds": { "type": "array", "description": "Up to 100 saved listing numeric IDs." },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "listingIds", "updatedAt"]
     }
   },
   "firestore": {
@@ -109,11 +392,39 @@
     },
     "/users/{userId}/private/{docId}": {
       "schema": { "$ref": "UserPrivateInfo" },
-      "description": "PII-isolated private account info (email, provider) owned by userId."
+      "description": "PII-isolated private account info (docId='info') and synced saved items (docId='favorites') owned by userId."
     },
     "/admins/{adminId}": {
       "schema": { "$ref": "AdminRecord" },
       "description": "Read-only trusted admin registry."
+    },
+    "/listings/{listingId}": {
+      "schema": { "$ref": "Listing" },
+      "description": "Campus marketplace listings synced in real time across devices."
+    },
+    "/reservations/{reservationId}": {
+      "schema": { "$ref": "Reservation" },
+      "description": "Meet-up reservations shared between buyer, seller, and admin."
+    },
+    "/chats/{chatId}": {
+      "schema": { "$ref": "Chat" },
+      "description": "Buyer-seller chat threads."
+    },
+    "/chats/{chatId}/messages/{messageId}": {
+      "schema": { "$ref": "ChatMessage" },
+      "description": "Messages inside a buyer-seller chat thread."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "Notification" },
+      "description": "Per-user marketplace notifications."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "Review" },
+      "description": "Completed transaction reviews."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "ListingReport" },
+      "description": "Student-submitted listing reports reviewed by admins."
     }
   }
 }

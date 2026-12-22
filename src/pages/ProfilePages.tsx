@@ -20,6 +20,7 @@ import {
 import { Avatar } from '../components/Avatar';
 import { ListingCard } from '../components/ListingCard';
 import { PWAInstallButton } from '../components/PWAInstallButton';
+import { ListRowsSkeleton } from '../components/Skeletons';
 import { useStore } from '../context/StoreContext';
 import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
@@ -52,6 +53,7 @@ export function SellerDashboardPage({
     setListingStatus,
     deleteListing,
     deleteAllSold,
+    isSyncingCloud,
   } = useStore();
   const { showToast } = useToast();
   const [tab, setTab] = useState<'requests' | 'pending' | 'listings' | 'sold'>('requests');
@@ -118,8 +120,12 @@ export function SellerDashboardPage({
         </div>
       </div>
 
-      {tab === 'requests' && (
-        <div className="stack-sm">
+      {isSyncingCloud ? (
+        <ListRowsSkeleton count={3} />
+      ) : null}
+
+      {!isSyncingCloud && tab === 'requests' && (
+        <div className="stack-sm cloud-fade-in">
           {requests.length === 0 ? (
             <div className="card empty-box">
               <h3>No reserve requests yet</h3>
@@ -196,8 +202,8 @@ export function SellerDashboardPage({
         </div>
       )}
 
-      {tab === 'pending' && (
-        <div className="stack-sm">
+      {!isSyncingCloud && tab === 'pending' && (
+        <div className="stack-sm cloud-fade-in">
           {reviewListings.length === 0 ? (
             <div className="card empty-box">
               <h3>No listings under review</h3>
@@ -268,8 +274,8 @@ export function SellerDashboardPage({
         </div>
       )}
 
-      {tab === 'listings' && (
-        <div className="stack-sm">
+      {!isSyncingCloud && tab === 'listings' && (
+        <div className="stack-sm cloud-fade-in">
           {activeListings.length === 0 ? (
             <div className="card empty-box">
               <h3>No live listings</h3>
@@ -328,8 +334,8 @@ export function SellerDashboardPage({
         </div>
       )}
 
-      {tab === 'sold' && (
-        <div className="stack">
+      {!isSyncingCloud && tab === 'sold' && (
+        <div className="stack cloud-fade-in">
           <div className="card-solid row-between">
             <div>
               <span className="eyebrow">Total Earned</span>
