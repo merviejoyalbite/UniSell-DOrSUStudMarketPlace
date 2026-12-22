@@ -1,6 +1,6 @@
 # UniSell DOrSU
 
-(https://ais-pre-aoew23dycimmvh3ia3ac67-1020458916217.asia-east1.run.app)
+**Live App:** [https://ais-pre-aoew23dycimmvh3ia3ac67-1020458916217.asia-east1.run.app](https://ais-pre-aoew23dycimmvh3ia3ac67-1020458916217.asia-east1.run.app)
 
 A student marketplace app for DOrSU students. You can buy and sell school stuff like uniforms, books, supplies, gadgets, and even food, whether it's new or used.
 
